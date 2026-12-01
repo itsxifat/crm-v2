@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-01T02:45:32.672Z",
+        "reason": "user confirmed: Inter is the app-wide brand font (app/layout.js) and every printed document uses it; keep it consistent"
+      }
+    ]
+  }
+}

@@ -576,6 +576,9 @@ function ProductCard({ product, data, onSaved }) {
   }
 
   const accounts = data.accounts ?? []
+  // With no account of its own, the product's online money goes to Enfinito Pay's (lib/products/webhook.js).
+  const payAccountId = data.pay?.accountId ?? null
+  const payAccountName = accounts.find(a => a.id === payAccountId)?.name ?? (payAccountId ? 'unavailable account' : 'none chosen')
 
   return (
     <Card>
@@ -660,7 +663,7 @@ function ProductCard({ product, data, onSaved }) {
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor={`${key}-online`} className={lc}>Online (Enfinito Pay)</label>
-              <AccountSelect id={`${key}-online`} accounts={accounts} value={form.onlineAccountId} onChange={v => set({ onlineAccountId: v })} empty="Same as Enfinito Pay above" />
+              <AccountSelect id={`${key}-online`} accounts={accounts} value={form.onlineAccountId} onChange={v => set({ onlineAccountId: v })} empty={`Same as Enfinito Pay (${payAccountName})`} />
             </div>
             {MANUAL_CHANNELS.map(([channel, label]) => (
               <div key={channel}>
