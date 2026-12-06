@@ -11,6 +11,8 @@ import {
 } from '@/lib/expensePayment'
 import { isValidObjectId } from '@/lib/objectId'
 import { logActivity } from '@/lib/logActivity'
+import { getConfig } from '@/lib/getConfig'
+import { checkSplitInput, isValidUnit } from '@/lib/units'
 
 const ACCOUNT_FIELDS = 'name type bankName last4 mfsProvider currency status'
 
@@ -94,6 +96,9 @@ export async function GET(_, { params }) {
 // request / salary payout put back. 409 when a tax entry is filed, deposited or certified,
 // the books are locked, or the expense belongs to a purchase bill.
 // → { data: expense, reversal, voidedTaxEntries, warnings }  (see lib/expensePayment.reverseExpensePayment)
+//
+// split body: { action:'split', unitSplits: [{ unit, amount }] } (or { unit }) — PENDING only:
+// the venture / product split of the cost, booked when it is paid. → { data: expense }
 export async function PATCH(request, { params }) {
   try {
     const session = await getServerSession(authOptions)
@@ -188,6 +193,48 @@ export async function PATCH(request, { params }) {
         request,
       })
       return NextResponse.json({ data: expense.toJSON() })
+    }
+
+    // ─── SPLIT ─── only before payment: which venture / product carries the cost.
+    // Body: { action:'split', unitSplits: [{ unit, amount }] adding up to the amount }
+    // divides it between units; one unit (or { unit }) puts all of it there.
+    if (action === 'split') {
+      if (expense.status !== 'PENDING') {
+        return NextResponse.json({ error: 'The venture split can be changed only before the expense is paid — reverse the payment first' }, { status: 422 })
+      }
+      const config = await getConfig()
+      const split = checkSplitInput(body.unitSplits, { total: Number(expense.amount), config })
+      if (split.error) return NextResponse.json({ error: split.error, field: 'unitSplits' }, { status: 422 })
+      const single = typeof body.unit === 'string' && body.unit.trim()
+        ? body.unit.trim()
+        : (Array.isArray(body.unitSplits) ? String(body.unitSplits.find(e => e?.unit)?.unit ?? '').trim() : '')
+      const unit = split.splits ? split.splits[0].unit : single
+      if (!unit || (!split.splits && !isValidUnit(unit, config))) {
+        return NextResponse.json({ error: 'Choose the venture or product this expense is for (or Company / shared)', field: 'unit' }, { status: 422 })
+      }
+      const before = { unit: expense.unit ?? null, unitSplits: expense.unitSplits?.length ? expense.unitSplits.map(x => ({ unit: x.unit, amount: x.amount })) : null }
+      const updated = await ProjectExpense.findOneAndUpdate(
+        { _id: expense._id, status: 'PENDING' },
+        split.splits
+          ? { $set: { unit, unitSplits: split.splits } }
+          : { $set: { unit }, $unset: { unitSplits: 1 } },
+        { new: true },
+      )
+      if (!updated) return NextResponse.json({ error: 'The expense was paid meanwhile — reverse the payment to change its split' }, { status: 409 })
+      logActivity({
+        userId:   session.user.id,
+        userRole: session.user.role,
+        action:   'UPDATE',
+        entity:   'EXPENSE',
+        entityId: updated._id.toString(),
+        changes:  JSON.stringify({
+          expenseId: updated.expenseId ?? null,
+          from: before,
+          to: { unit, unitSplits: split.splits ? split.splits.map(x => ({ unit: x.unit, amount: x.amount })) : null },
+        }),
+        request,
+      })
+      return NextResponse.json({ data: updated.toJSON() })
     }
 
     // ─── REJECT ─── only before payment (nothing to reverse in the ledger).

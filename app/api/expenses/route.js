@@ -11,7 +11,8 @@ import { logActivity } from '@/lib/logActivity'
 import { buildExpenseTax, payeeProfilesFor, supplierVatTypeOf, inputVatOutcomesFor } from '@/lib/expensePayment'
 import { parseDhakaDay } from '@/lib/dhakaTime'
 import { getConfig } from '@/lib/getConfig'
-import { isValidUnit, ventureUnit } from '@/lib/units'
+import { isOnProjectTeam, canAccessProject } from '@/lib/projectAccess'
+import { isValidUnit, ventureUnit, projectVentureIds, checkSplitInput } from '@/lib/units'
 
 const ORIGINS = ['PROJECT', 'FREELANCER', 'AGENCY', 'VENDOR', 'SALARY', 'REIMBURSEMENT', 'OTHER']
 const STATUSES = ['PENDING', 'PAID', 'AUTHORIZED', 'REJECTED']
@@ -54,7 +55,8 @@ export async function GET(request) {
       if (!ORIGINS.includes(origin)) return NextResponse.json({ error: 'Invalid origin' }, { status: 400 })
       filter.origin = origin
     }
-    if (venture) filter.venture = venture
+    // A venture also finds the expenses it carries part of (unitSplits).
+    if (venture) filter.$or = [{ venture }, { 'unitSplits.unit': ventureUnit(venture) }]
     if (category) filter.category = category
     if (subcategory) filter.subcategory = subcategory
     if (accountId) {
@@ -87,7 +89,7 @@ export async function GET(request) {
         .populate('submittedBy', 'name avatar email')
         .populate('reviewedBy', 'name')
         .populate({ path: 'accountId', select: 'name type bankName last4 mfsProvider currency status' })
-        .populate({ path: 'projectId', select: 'name venture clientId', populate: { path: 'clientId', select: 'company clientCode userId', populate: { path: 'userId', select: 'name' } } }),
+        .populate({ path: 'projectId', select: 'name venture ventures clientId', populate: { path: 'clientId', select: 'company clientCode userId', populate: { path: 'userId', select: 'name' } } }),
       ProjectExpense.countDocuments(filter),
     ])
 
@@ -118,15 +120,18 @@ export async function GET(request) {
 // is created only when the request is marked Paid (see lib/expensePayment.js).
 // Two sources, distinguished by `origin`:
 //   • REIMBURSEMENT (default): an employee's out-of-pocket spend, submitted from
-//     "My Expenses". Gated on finance.expenses.submit; linked to their Employee.
+//     "My Expenses". Gated on finance.expenses.submit; linked to their Employee. With
+//     a project, the submitter must be on its team (or able to open the project).
 //   • Company / project expense (origin PROJECT | VENDOR | OTHER): logged by an
 //     accounts user from Add Transaction. Gated on finance.transactions.create.
 //     These may also carry the payee (`vendorId` for VENDOR, or free-text
 //     `paidToName`) and the bill's `tax` breakdown (VAT in the bill, VDS / TDS to
 //     withhold — same shape as ProjectExpense.tax; netPayable is computed).
 // Both need `unit` (lib/units.js: a venture, a product or COMPANY) — the business
-// unit the cost belongs to. With a project the unit is always that project's
-// venture, whatever was sent.
+// unit the cost belongs to. With a project the unit is one of that project's
+// ventures (its lead venture unless another of its ventures is sent). Or
+// `unitSplits` ([{ unit, amount }] adding up to `amount`) divides the expense
+// between units; `unit` is then the largest part.
 export async function POST(request) {
   try {
     const session = await getServerSession(authOptions)
@@ -194,13 +199,19 @@ export async function POST(request) {
       const employee = await Employee.findOne({ userId: session.user.id }).select('_id').lean()
       paidToEmployeeId = employee?._id ?? null
       if (body.projectId) {
-        project = isValidObjectId(body.projectId) ? await Project.findById(body.projectId).select('venture').lean() : null
+        project = isValidObjectId(body.projectId)
+          ? await Project.findById(body.projectId).select('venture ventures projectManagerId teamMembers').lean()
+          : null
         if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 422 })
+        // Your own expense on a project: you are on its team (manager or member), or
+        // may open the project anyway (Super Admin, managers, an employee with a task on it).
+        if (!isOnProjectTeam(project, session.user.id) && !(await canAccessProject(session, project)))
+          return NextResponse.json({ error: 'You can submit expenses only for projects you are on the team of', field: 'projectId' }, { status: 403 })
         projectId = body.projectId
       }
     } else {
       if (body.projectId) {
-        project = isValidObjectId(body.projectId) ? await Project.findById(body.projectId).select('venture').lean() : null
+        project = isValidObjectId(body.projectId) ? await Project.findById(body.projectId).select('venture ventures').lean() : null
         if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 422 })
         projectId = body.projectId
       }
@@ -226,18 +237,25 @@ export async function POST(request) {
       if (tax && !tax.supplierVatType) tax.supplierVatType = supplierVatTypeOf(vendor)
     }
 
-    // Business unit: the project's venture, else the venture / product / Company chosen.
-    const fromProject = ventureUnit(project?.venture || null)
-    const unit = fromProject || (typeof body.unit === 'string' ? body.unit.trim() : '')
+    // Business unit: divided between units as entered; else one of the project's
+    // ventures (the one chosen, else its lead); else the venture / product / Company chosen.
+    const config = await getConfig()
+    const split = checkSplitInput(body.unitSplits, { total: amount, config })
+    if (split.error) return NextResponse.json({ error: split.error, field: 'unitSplits' }, { status: 422 })
+    const chosen = typeof body.unit === 'string' ? body.unit.trim() : ''
+    const projectUnits = project ? projectVentureIds(project).map(ventureUnit).filter(Boolean) : []
+    const fromProject = projectUnits.length ? (projectUnits.includes(chosen) ? chosen : projectUnits[0]) : null
+    const unit = split.splits?.[0]?.unit || fromProject || chosen
     if (!unit)
       return NextResponse.json({ error: 'Choose the venture or product this expense is for (or Company / shared)', field: 'unit' }, { status: 422 })
-    if (!fromProject && !isValidUnit(unit, await getConfig()))
+    if (!split.splits && !fromProject && !isValidUnit(unit, config))
       return NextResponse.json({ error: 'Unknown venture or product — choose one from the list', field: 'unit' }, { status: 422 })
 
     const expense = await new ProjectExpense({
       origin,
       projectId,
       unit,
+      ...(split.splits && { unitSplits: split.splits }),
       venture:          project?.venture ?? null,
       title,
       amount,
@@ -264,6 +282,7 @@ export async function POST(request) {
       entityId: expense._id.toString(),
       changes:  JSON.stringify({
         expenseId: expense.expenseId ?? null, origin, unit, title, category, subcategory, amount, currency,
+        ...(split.splits && { unitSplits: split.splits.map(x => ({ unit: x.unit, amount: x.amount })) }),
         ...(tax && { vat: tax.vatAmount, vds: tax.vdsAmount, tds: tax.tdsAmount, netPayable: tax.netPayable }),
       }),
       request,

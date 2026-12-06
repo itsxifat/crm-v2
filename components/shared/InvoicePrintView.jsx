@@ -5,6 +5,7 @@ import { isVatInvoice, taxableValueOf, invoiceVatLabel } from '@/lib/invoiceTota
 import { paymentSettlement, paymentMethodLabel, settlementParts } from '@/lib/paymentSettlement'
 import { BIN_REGEX } from '@/lib/tax/catalog'
 import { BENGALI_FONT_CSS } from '@/lib/printFonts'
+import { ventureTotals } from '@/lib/units'
 
 // Shared, print-ready invoice layout used by BOTH the admin invoice detail page
 // and the client invoice detail page, so the two always render identically.
@@ -92,6 +93,14 @@ export default function InvoicePrintView({ invoice, payments = [], company = {} 
   const debited      = Number(invoice.debitedAmount)  || 0
   const hasBreakdown = withheldVds + withheldTds + credited > 0.005
   const cashReceived = Math.max(0, paidAmount - withheldVds - withheldTds - credited)
+
+  // Ventures that do this invoice's work: each line names its own (multi-venture
+  // projects; `ventureLabel` is kept on the line as it was when the invoice was
+  // saved), else the project's venture. Two or more ⇒ a subtotal per venture.
+  const invoiceProject = (invoice.projectId && typeof invoice.projectId === 'object' ? invoice.projectId : null) ?? invoice.projectIds?.[0] ?? null
+  const byVenture = ventureTotals(invoice.items, { fallbackVenture: invoiceProject?.venture ?? null })
+    .filter(v => v.venture)
+  const showVentureSplit = byVenture.length > 1
 
   const isBDT = cur === 'BDT'
   const curSymbol = isBDT ? '৳' : cur
@@ -217,7 +226,7 @@ export default function InvoicePrintView({ invoice, payments = [], company = {} 
             const descTitle  = splitMatch ? splitMatch[1].trim() : rawDesc
             const descDetail = splitMatch ? splitMatch[2].trim() : ''
             const project = (invoice.projectId && typeof invoice.projectId === 'object' ? invoice.projectId : null) ?? invoice.projectIds?.[i] ?? invoice.projectIds?.[0]
-            const venture = project?.venture
+            const venture = item.ventureLabel || item.venture || project?.venture
             return (
               <tr key={i}>
                 <td style={TD({ paddingLeft: 0, fontSize: 12, fontWeight: 500, color: '#334155', whiteSpace: 'nowrap' })}>
@@ -258,8 +267,24 @@ export default function InvoicePrintView({ invoice, payments = [], company = {} 
         </tbody>
       </table>
 
-      {/* ── TOTALS ── */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 20 }}>
+      {/* ── TOTALS ── (with the subtotal of each venture when several did the work) */}
+      <div style={{ display: 'flex', justifyContent: showVentureSplit ? 'space-between' : 'flex-end', alignItems: 'flex-start', gap: 24, marginBottom: 20 }}>
+        {showVentureSplit && (
+          <div style={{ width: 260, paddingTop: 12 }}>
+            <p style={{ margin: '0 0 6px', fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#94a3b8' }}>By venture</p>
+            {byVenture.map(v => (
+              <div key={v.venture} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid #f1f5f9' }}>
+                <span style={{ fontSize: 12, color: '#334155' }}>{v.label}</span>
+                <span style={{ fontSize: 12, color: '#334155', fontWeight: 500 }}><Sym />&nbsp;{fmtNum(v.amount)}</span>
+              </div>
+            ))}
+            {(discount > 0 || showVat) && (
+              <p style={{ margin: '5px 0 0', fontSize: 10, color: '#94a3b8' }}>
+                Line amounts{discount > 0 ? ' before discount' : ''}{discount > 0 && showVat ? ' and' : ''}{showVat ? ' excluding VAT' : ''}.
+              </p>
+            )}
+          </div>
+        )}
         <div style={{ width: 280 }}>
           <div style={{ height: 2, background: '#0f172a', marginBottom: 0 }} />
           {[

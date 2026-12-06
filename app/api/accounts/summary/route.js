@@ -13,7 +13,7 @@ import { financeScope } from '@/lib/finance/scope'
 import {
   plEffect, nonPlBreakdown, depreciationTotal, ebitdaOf, PL_SELECT, round2,
 } from '@/app/api/accounts/_lib/pl'
-import { readUnitParam, unitFilter, unitVisible, unitKey, invoiceUnits } from '@/app/api/accounts/_lib/unitScope'
+import { readUnitParam, unitFilter, unitKey, rowsInView, invoicesInView } from '@/app/api/accounts/_lib/unitScope'
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -199,13 +199,16 @@ export async function GET(request) {
 
     const scope   = await financeScope(session)
     const yearAgo = dhakaMonthStart(new Date(), -12)
+    // Rows split between units count for the shares in view only (rowsInView).
     const [allTx, openInvoices, monthlyTx, funds, taxPosition] = await Promise.all([
-      Transaction.find(unitFilter(dateFilter, scope, unit)).select(PL_SELECT).lean(),
+      Transaction.find(unitFilter(dateFilter, scope, unit)).select(PL_SELECT).lean()
+        .then(rows => rowsInView(rows, scope, unit)),
       Invoice.find({ status: { $in: ['SENT', 'PARTIALLY_PAID', 'OVERDUE'] } })
-        .select('total totalBDT paidAmount currency unit projectId projectIds')
+        .select('total totalBDT paidAmount currency unit unitSplits projectId projectIds')
         .lean(),
       // Monthly breakdown for the last 12 months (Asia/Dhaka month buckets).
-      Transaction.find(unitFilter({ date: { $gte: yearAgo } }, scope, unit)).select(PL_SELECT).sort({ date: 1 }).lean(),
+      Transaction.find(unitFilter({ date: { $gte: yearAgo } }, scope, unit)).select(PL_SELECT).sort({ date: 1 }).lean()
+        .then(rows => rowsInView(rows, scope, unit)),
       scope.all
         ? computeFunds(fundsAsOf).catch(err => { console.error('[GET /api/accounts/summary] funds', err); return null })
         : null,
@@ -215,11 +218,8 @@ export async function GET(request) {
     ])
 
     // Receivables of the units shown (an invoice's unit: its own, else its project's venture).
-    let receivableInvoices = openInvoices
-    if (!scope.all || unit !== undefined) {
-      const units = await invoiceUnits(openInvoices)
-      receivableInvoices = openInvoices.filter(inv => unitVisible(scope, units.get(String(inv._id)), unit))
-    }
+    // (an invoice split between ventures by its lines: the shares of the units shown).
+    const receivableInvoices = await invoicesInView(openInvoices, scope, unit)
 
     let totalRevenue = 0, totalExpenses = 0, incomeCount = 0, expenseCount = 0
     const expenseCategoryMap = {}, incomeCategoryMap = {}

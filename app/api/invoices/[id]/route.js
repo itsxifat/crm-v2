@@ -17,7 +17,7 @@ import { BASE_CURRENCY, isValidCurrency } from '@/lib/currencies'
 import { syncSoon } from '@/lib/encloud/sync'
 import { OWNER_FIELDS, ownedMessage } from '@/lib/products/catalog'
 import { getConfig } from '@/lib/getConfig'
-import { isValidUnit, ventureUnit } from '@/lib/units'
+import { isValidUnit, ventureUnit, withLineVentures } from '@/lib/units'
 
 const isBlank = (v) => v === undefined || v === null || v === ''
 
@@ -50,7 +50,7 @@ function defaultRateFor(treatment, vat) {
 async function getPopulated(id) {
   return Invoice.findById(id)
     .populate({ path: 'clientId', populate: { path: 'userId', select: 'name email avatar phone' } })
-    .populate('projectId',  'name projectCode venture category')
+    .populate('projectId',  'name projectCode venture ventures category')
     .populate('createdBy', 'name')
 }
 
@@ -141,7 +141,7 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: 'Client not found', field: 'clientId' }, { status: 422 })
     let project = null
     if (finalProject) {
-      project = await Project.findById(finalProject).select('clientId venture').lean()
+      project = await Project.findById(finalProject).select('clientId venture ventures').lean()
       if (!project) return NextResponse.json({ error: 'Project not found', field: 'projectId' }, { status: 422 })
       if (String(project.clientId) !== String(finalClient))
         return NextResponse.json({ error: 'This project belongs to another client', field: 'projectId' }, { status: 422 })
@@ -210,9 +210,13 @@ export async function PUT(request, { params }) {
       totalBDT = round2(calc.total * (Number(existing.totalBDT) / Number(existing.total)))
     }
 
+    // Each line of a project invoice names the venture doing it; the income is split by line value.
+    const lined = withLineVentures(calc.items, project, project ? await getConfig() : null)
+    const finalUnit = lined.unit || unit
+
     const update = {
-      unit,
-      items:     calc.items,
+      unit:      finalUnit,
+      items:     lined.items,
       subtotal:  calc.subtotal,
       taxRate:   calc.taxRate,
       taxAmount: calc.taxAmount,
@@ -240,7 +244,9 @@ export async function PUT(request, { params }) {
     // the draft with a project of another client.
     const invoice = await Invoice.findOneAndUpdate(
       { _id: params.id, status: 'DRAFT', clientId: existing.clientId, projectId: existing.projectId ?? null },
-      { $set: update },
+      lined.unitSplits
+        ? { $set: { ...update, unitSplits: lined.unitSplits } }
+        : { $set: update, $unset: { unitSplits: 1 } },
       { new: true, runValidators: true }
     )
     if (!invoice) {
@@ -259,7 +265,7 @@ export async function PUT(request, { params }) {
         select: 'company clientCode clientType contactPerson bin vatRegistrationType userId',
         populate: { path: 'userId', select: 'name avatar' },
       },
-      { path: 'projectId', select: 'name projectCode venture category' },
+      { path: 'projectId', select: 'name projectCode venture ventures category' },
     ])
 
     logActivity({
@@ -270,7 +276,8 @@ export async function PUT(request, { params }) {
       entityId: params.id,
       changes:  JSON.stringify({
         total: invoice.total, status: invoice.status,
-        vatTreatment: invoice.vatTreatment, vatAmount: invoice.vatAmount, unit,
+        vatTreatment: invoice.vatTreatment, vatAmount: invoice.vatAmount, unit: finalUnit,
+        ...(lined.unitSplits && { unitSplits: lined.unitSplits.map(x => ({ unit: x.unit, amount: x.amount })) }),
       }),
       request,
     })

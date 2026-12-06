@@ -20,6 +20,13 @@ const InvoiceBuyerSchema = new mongoose.Schema({
   address: { type: String, default: null },
 }, { _id: false })
 
+// Share of the invoice's income in one venture (lib/units.js), from its lines.
+const InvoiceUnitSplitSchema = new mongoose.Schema({
+  unit:   { type: String, required: true, trim: true },
+  amount: { type: Number, default: 0 },   // taxable value of its lines, invoice currency
+  share:  { type: Number, required: true },
+}, { _id: false })
+
 const InvoiceSchema = new mongoose.Schema(
   {
     invoiceNumber: { type: String, unique: true, sparse: true },
@@ -31,6 +38,10 @@ const InvoiceSchema = new mongoose.Schema(
     // standalone invoice; VENTURE:<project.venture> for an invoice with a project.
     // null ⇒ use the project's venture (old invoices), else Company.
     unit:       { type: String, default: null, trim: true },
+    // Lines of a multi-venture project name their venture (items[].venture); when they
+    // name more than one, the income is split by line value: [{ unit, amount, share }]
+    // and `unit` is the lead. Payments are booked with the same split.
+    unitSplits: { type: [InvoiceUnitSplitSchema], default: undefined },
     // Envo / NCOM invoice this one mirrors (lib/products/sync.js). The product owns it:
     // the amounts, status and payments change only through the integration.
     envoId:     { type: Number, default: undefined },
@@ -43,7 +54,7 @@ const InvoiceSchema = new mongoose.Schema(
     },
 
     // Mixed — encrypted JSON array (items contain financial data).
-    // Each line: { description, quantity, rate, amount } plus (VAT invoices)
+    // Each line: { description, quantity, rate, amount, venture?, ventureLabel? } plus (VAT invoices)
     // unit, serviceCode, vatRate, sdRate, discountShare, taxableValue,
     // sdAmount, vatAmount, lineTotal.
     items: { type: mongoose.Schema.Types.Mixed, default: [] },

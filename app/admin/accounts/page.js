@@ -34,7 +34,8 @@ import { cn } from '@/lib/utils'
 import MoneyAccountSelect, { useMoneyAccounts, invalidateMoneyAccounts, moneyAccountLabel, accountRequiredOn } from '@/components/finance/MoneyAccountSelect'
 import ReverseClientPaymentModal from '@/components/finance/ReverseClientPaymentModal'
 import UnitSelect from '@/components/finance/UnitSelect'
-import { COMPANY_UNIT, UNASSIGNED, ventureUnit, unitOptions, unitLabel } from '@/lib/units'
+import UnitSplitField, { splitPayload, splitProblem } from '@/components/finance/UnitSplitField'
+import { COMPANY_UNIT, UNASSIGNED, ventureUnit, unitOptions, unitLabel, unitSharesLabel, projectVentureIds, ventureLabelOf } from '@/lib/units'
 import { fiscalYearOf, fiscalYearRange, addFiscalYears, isDayKey } from '@/lib/finance/fiscal'
 import WithholdingFields, { emptyWithholding, invoiceAllowsVds } from '@/components/tax/WithholdingFields'
 import { useConfig } from '@/lib/useConfig'
@@ -169,6 +170,82 @@ function unitOfExpense(expense) {
     ?? ventureUnit(expense?.projectId?.venture)
     ?? ventureUnit(expense?.venture)
     ?? COMPANY_UNIT
+}
+
+/** Venture / product text of an expense: its split ('Enstudio 60% · Entech 40%') or its unit. */
+function expenseUnitText(expense, config) {
+  return expense?.unitSplits?.length > 1
+    ? unitSharesLabel(expense, config ?? {}, { money: n => formatCurrency(n, expense.currency) })
+    : unitLabel(unitOfExpense(expense), config ?? {})
+}
+
+/**
+ * Venture / product of an expense, as a line of its summary. `onChange` set ⇒ a
+ * "Change" link (unpaid expenses only) that opens ExpenseUnitEditor.
+ */
+function ExpenseUnitLine({ expense, config, onChange }) {
+  return (
+    <p className="text-xs text-muted-foreground" title="Set when the expense was requested; can be changed until it is paid">
+      Venture / product <span className="font-medium text-gray-700">{expenseUnitText(expense, config)}</span>
+      {onChange && expense.status === 'PENDING' && (
+        <button type="button" onClick={onChange} className="ml-1.5 font-medium text-gray-900 underline-offset-4 hover:underline">
+          Change
+        </button>
+      )}
+    </p>
+  )
+}
+
+/**
+ * Change the venture / product of an unpaid expense: one unit, or divided
+ * between ventures (PATCH /api/expenses/[id] split). `onSaved(expense)` gets
+ * the updated expense.
+ */
+function ExpenseUnitEditor({ expense, config, onSaved, onCancel }) {
+  const [single, setSingle] = useState(unitOfExpense(expense))
+  const [rows,   setRows]   = useState(expense?.unitSplits?.length > 1
+    ? expense.unitSplits.map(x => ({ unit: x.unit, amount: String(x.amount) }))
+    : null)
+  const [saving, setSaving] = useState(false)
+  const suggested = projectVentureIds(expense?.projectId && typeof expense.projectId === 'object' ? expense.projectId : null)
+    .map(ventureUnit).filter(Boolean)
+
+  async function save() {
+    const problem = splitProblem(rows, expense.amount, config)
+    if (problem) { toast.error(problem); return }
+    if (!rows && !single) { toast.error('Choose the venture / product'); return }
+    setSaving(true)
+    try {
+      const res  = await fetch(`/api/expenses/${expense.id ?? expense._id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(rows ? { action: 'split', unitSplits: splitPayload(rows) } : { action: 'split', unit: single }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(apiErrorMessage(json, 'The venture split could not be saved'))
+      toast.success('Venture split saved')
+      onSaved?.(json.data)
+    } catch (err) {
+      toast.error(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg border border-gray-200 p-4">
+      <div>
+        <p className="text-sm font-medium text-gray-900">Venture / product</p>
+        <p className="text-xs text-muted-foreground">Who carries this expense. It is booked this way when it is paid.</p>
+      </div>
+      {!rows && <UnitSelect value={single ?? ''} onChange={v => setSingle(v || null)} required />}
+      <UnitSplitField rows={rows} onChange={setRows} total={expense.amount} currency={expense.currency || 'BDT'}
+        suggested={suggested} current={single ?? ''} disabled={saving} />
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" size="sm" onClick={onCancel} disabled={saving}>Cancel</Button>
+        <Button size="sm" onClick={save} loading={saving}>Save</Button>
+      </div>
+    </div>
+  )
 }
 
 /** The unit a client receipt on this invoice is booked to (invoice → its project's venture → Company). */
@@ -811,6 +888,8 @@ function TransactionModal({ open, onOpenChange, tx, onSaved, currentUser }) {
   const [txnIdVal,    setTxnIdVal]    = useState('')
   // Venture / product picked by hand (a project or linked invoice overrides it).
   const [unitChoice,  setUnitChoice]  = useState(null)
+  // A new expense divided between ventures: [{ unit, amount }] (null = not split).
+  const [split,       setSplit]       = useState(null)
   // Money account the cash moved through (income: received into). Legacy rows
   // without an account may get one on edit; an existing account is fixed.
   const [accountId,   setAccountId]   = useState(null)
@@ -849,8 +928,14 @@ function TransactionModal({ open, onOpenChange, tx, onSaved, currentUser }) {
   // it is changed from the list's row menu.
   const linkedInvoice = !isEdit && type === 'INCOME' && invoiceIdVal ? (invoices.find(i => i.id === invoiceIdVal) ?? null) : null
   const linkedProject = !isEdit && projectIdVal ? (projects.find(p => p.id === projectIdVal) ?? null) : null
-  const derivedUnit   = linkedInvoice ? unitOfInvoice(linkedInvoice) : ventureUnit(linkedProject?.venture)
-  const unit          = derivedUnit ?? unitChoice
+  // A project with several ventures: the person picks which of them (lead by default).
+  const projectUnits  = projectVentureIds(linkedProject).map(ventureUnit).filter(Boolean)
+  const pickProjectVenture = !linkedInvoice && projectUnits.length > 1
+  const derivedUnit   = linkedInvoice
+    ? unitOfInvoice(linkedInvoice)
+    : pickProjectVenture ? null : ventureUnit(linkedProject?.venture)
+  const unit          = derivedUnit
+    ?? (pickProjectVenture ? (projectUnits.includes(unitChoice) ? unitChoice : projectUnits[0]) : unitChoice)
 
   // Nested taxonomy from config — subcategories belong to the selected category
   const baseCategories = isExpense ? expenseCategories : incomeCategories
@@ -868,6 +953,7 @@ function TransactionModal({ open, onOpenChange, tx, onSaved, currentUser }) {
       setTxnIdVal(isEdit ? tx.txnId ?? '' : '')
       setAccountId(isEdit ? (idOf(tx.accountId) ? String(idOf(tx.accountId)) : null) : null)
       setUnitChoice(null)
+      setSplit(null)
       setVendorId('')
       setExpTax(expenseTaxState(null))
       reset(isEdit ? {
@@ -944,6 +1030,8 @@ function TransactionModal({ open, onOpenChange, tx, onSaved, currentUser }) {
       // A brand-new expense is not written to the ledger directly — it becomes a
       // PENDING expense request that must be Reviewed → Paid → Authorized.
       if (isExpenseRequest) {
+        const problem = splitProblem(split, data.amount, config)
+        if (problem) { toast.error(problem); return }
         // Supplier-bill tax (BDT bills only). Payment channel is unknown until the
         // expense is paid, so the payer re-checks it in the payment step.
         let tax
@@ -972,6 +1060,7 @@ function TransactionModal({ open, onOpenChange, tx, onSaved, currentUser }) {
           date:        data.date,
           projectId:   data.projectId || undefined,
           unit,
+          ...(split && { unitSplits: splitPayload(split) }),
           invoiceUrl:  receiptUrl || undefined,
           notes:       data.reference ? `Ref: ${data.reference}` : undefined,
         }
@@ -1220,23 +1309,45 @@ function TransactionModal({ open, onOpenChange, tx, onSaved, currentUser }) {
           </div>
           <div>
             <Label required={!isEdit}>Venture / product</Label>
-            {isEdit || derivedUnit ? (
+            {isExpenseRequest && split ? (
+              <div className={cn(inputClass, 'cursor-not-allowed items-center bg-gray-50')}>
+                <span className="truncate text-gray-700">Split — see below</span>
+              </div>
+            ) : isEdit || derivedUnit ? (
               <UnitReadOnly unit={isEdit ? (tx?.unit ?? null) : derivedUnit} config={config} />
+            ) : pickProjectVenture ? (
+              <NativeSelect value={unit} onChange={e => setUnitChoice(e.target.value || null)} aria-label="Venture">
+                {projectUnits.map(u => (
+                  <option key={u} value={u}>{ventureLabelOf(u.slice('VENTURE:'.length), config ?? {})}</option>
+                ))}
+              </NativeSelect>
             ) : (
               // '' = nothing chosen yet (null would read as a stored "Unassigned").
               <UnitSelect value={unitChoice ?? ''} onChange={v => setUnitChoice(v || null)} required placeholder="Select…" />
             )}
             <p className="mt-1.5 text-xs text-muted-foreground">
               {isEdit
-                ? 'Change it from the row menu in Transactions.'
-                : linkedInvoice
-                  ? 'Follows the linked invoice.'
-                  : derivedUnit
-                    ? "Follows the project's venture."
-                    : 'Company / shared for costs no venture or product owns.'}
+                ? (tx?.unitSplits?.length > 1
+                  ? `Split: ${unitSharesLabel(tx, config ?? {})}. Change it from the row menu in Transactions.`
+                  : 'Change it from the row menu in Transactions.')
+                : isExpenseRequest && split
+                  ? 'Divided between ventures as entered below.'
+                  : linkedInvoice
+                    ? 'Follows the linked invoice.'
+                    : pickProjectVenture
+                      ? "One of the project's ventures."
+                      : derivedUnit
+                        ? "Follows the project's venture."
+                        : 'Company / shared for costs no venture or product owns.'}
             </p>
           </div>
         </div>
+
+        {isExpenseRequest && (
+          <UnitSplitField rows={split} onChange={setSplit} total={amountVal}
+            currency={currency || BASE_CURRENCY}
+            suggested={projectUnits} current={unit ?? ''} />
+        )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -1301,8 +1412,12 @@ function TransactionModal({ open, onOpenChange, tx, onSaved, currentUser }) {
 
 // ─── Approve Modal ────────────────────────────────────────────────────────────
 
-function PaymentModal({ expense, onClose, onDone }) {
+function PaymentModal({ expense: given, onClose, onDone, onUnitChanged }) {
   const { paymentMethods, config } = useConfig()
+  // The venture split can still change here (before payment): keep the latest.
+  const [unitView, setUnitView] = useState(null)
+  const [editingUnit, setEditingUnit] = useState(false)
+  const expense = unitView ? { ...given, unit: unitView.unit, unitSplits: unitView.unitSplits } : given
   const { accounts: moneyAccounts, goLiveDate } = useMoneyAccounts()
   const [note,          setNote]          = useState('')
   const [amtBDT,        setAmtBDT]        = useState(expense.amountBDT ?? '')
@@ -1442,9 +1557,8 @@ function PaymentModal({ expense, onClose, onDone }) {
               {expense.submittedBy?.name && (
                 <p className="text-xs text-muted-foreground">Submitted by <span className="font-medium text-gray-700">{expense.submittedBy.name}</span></p>
               )}
-              <p className="text-xs text-muted-foreground" title="Set when the expense was requested">
-                Venture / product <span className="font-medium text-gray-700">{unitLabel(unitOfExpense(expense), config ?? {})}</span>
-              </p>
+              <ExpenseUnitLine expense={expense} config={config}
+                onChange={editingUnit ? null : () => setEditingUnit(true)} />
               <PurchaseBillLink expense={expense} />
               {expense.notes && (
                 <p className="mt-2 whitespace-pre-wrap border-t border-gray-200/80 pt-2 text-xs text-muted-foreground">{expense.notes}</p>
@@ -1459,6 +1573,15 @@ function PaymentModal({ expense, onClose, onDone }) {
               </div>
             )}
           </div>
+
+          {editingUnit && (
+            <ExpenseUnitEditor expense={expense} config={config} onCancel={() => setEditingUnit(false)}
+              onSaved={x => {
+                setUnitView({ unit: x?.unit ?? null, unitSplits: x?.unitSplits ?? null })
+                setEditingUnit(false)
+                onUnitChanged?.()
+              }} />
+          )}
 
           {/* Payment: method, account, channel, date, transaction id */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1805,7 +1928,7 @@ function ExpenseDetailModal({ expense, onClose }) {
               <p className="text-xs text-muted-foreground">Submitted by <span className="font-medium text-gray-700">{expense.submittedBy.name}</span></p>
             )}
             <p className="text-xs text-muted-foreground">
-              Venture / product <span className="font-medium text-gray-700">{unitLabel(unitOfExpense(expense), config ?? {})}</span>
+              Venture / product <span className="font-medium text-gray-700">{expenseUnitText(expense, config)}</span>
             </p>
             <PurchaseBillLink expense={expense} />
             {settled && (
@@ -2030,7 +2153,7 @@ function ConfirmPaymentModal({ payment, currentUser, onClose, onDone }) {
               <p className="text-xs text-gray-600">{payment.description}</p>
             )}
             <p className="text-xs text-muted-foreground" title="A client receipt follows its invoice">
-              Venture / product <span className="font-medium text-gray-700">{unitLabel(unitOfInvoice(invoice, project), config ?? {})}</span>
+              Venture / product <span className="font-medium text-gray-700">{invoice?.unitSplits?.length > 1 ? unitSharesLabel(invoice, config ?? {}) : unitLabel(unitOfInvoice(invoice, project), config ?? {})}</span>
             </p>
             <p className="pt-1 text-xl font-semibold tracking-tight text-gray-900 tabular-nums">
               {payment.currency} {Number(payment.amount).toLocaleString()}
@@ -2411,9 +2534,11 @@ function OwnerOtpModal({ otp, requesterName, onClose }) {
 function ChangeUnitModal({ tx, onClose, onDone }) {
   const { config } = useConfig()
   const current = tx.unit ?? null
+  const isSplitRow = tx.unitSplits?.length > 1
   const [unit,   setUnit]   = useState(current)
   const [saving, setSaving] = useState(false)
-  const changed = !!unit && unit !== current
+  // A split entry can be put wholly in one unit, its lead included.
+  const changed = !!unit && (unit !== current || isSplitRow)
 
   async function submit() {
     if (!unit) { toast.error('Choose the venture / product'); return }
@@ -2457,9 +2582,17 @@ function ChangeUnitModal({ tx, onClose, onDone }) {
               {tx.type === 'INCOME' ? '+' : '-'}{formatCurrency(tx.amount, tx.currency)}
             </p>
             <p className="text-xs text-muted-foreground">
-              Now <span className={cn('font-medium', current ? 'text-gray-700' : 'text-amber-700')}>{unitLabel(current, config ?? {})}</span>
+              Now <span className={cn('font-medium', current ? 'text-gray-700' : 'text-amber-700')}>
+                {isSplitRow ? unitSharesLabel(tx, config ?? {}) : unitLabel(current, config ?? {})}
+              </span>
             </p>
           </div>
+          {isSplitRow && (
+            <p className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-[13px] text-blue-800">
+              <Info className="mt-0.5 size-4 shrink-0" />
+              <span>This entry is split between ventures. Saving puts all of it in the one you choose.</span>
+            </p>
+          )}
           <div>
             <Label required>Venture / product</Label>
             <UnitSelect value={unit} onChange={v => setUnit(v || null)} required />
@@ -3560,8 +3693,10 @@ function AccountsContent() {
                               {tx.expenseCategory && <span className="block text-xs text-muted-foreground">{tx.expenseCategory}</span>}
                             </TableCell>
                             <TableCell className={cn('max-w-[150px] truncate text-[13px]', !tx.unit && 'text-amber-700', nonPl && 'text-muted-foreground')}
-                              title={!tx.unit ? 'Older entry not yet placed in a venture or product' : undefined}>
-                              {unitLabel(tx.unit, config ?? {})}
+                              title={!tx.unit ? 'Older entry not yet placed in a venture or product' : tx.unitSplits?.length > 1 ? `Split: ${unitSharesLabel(tx, config ?? {})}` : undefined}>
+                              {tx.unitSplits?.length > 1
+                                ? <>{unitLabel(tx.unit, config ?? {})} <span className="text-xs text-muted-foreground">+{tx.unitSplits.length - 1}</span></>
+                                : unitLabel(tx.unit, config ?? {})}
                             </TableCell>
                             <TableCell className="max-w-[160px] truncate text-[13px]">
                               {tx.paidToName ?? tx.vendor ?? tx.projectId?.name ?? tx.paidBy?.name ?? (tx.counterAccountId?.name ? `↔ ${tx.counterAccountId.name}` : '—')}
@@ -4141,6 +4276,7 @@ function AccountsContent() {
           currentUser={session?.user}
           onClose={() => setPayingPr(null)}
           onDone={() => { loadPaymentRequests(); loadSummary() }}
+          onUnitChanged={() => loadPaymentRequests()}
         />
       )}
 

@@ -10,7 +10,7 @@ import { financeScope } from '@/lib/finance/scope'
 import {
   plEffect, nonPlBreakdown, depreciationTotal, ebitdaOf, PL_SELECT, round2,
 } from '@/app/api/accounts/_lib/pl'
-import { readUnitParam, unitFilter, unitKey } from '@/app/api/accounts/_lib/unitScope'
+import { readUnitParam, unitFilter, unitKey, rowsInView } from '@/app/api/accounts/_lib/unitScope'
 
 // GET /api/accounts/pl-report?startDate=&endDate=&unit=
 // Profit & loss by Asia/Dhaka month. Only P&L rows count (kind OPERATING /
@@ -52,7 +52,11 @@ export async function GET(request) {
     }
 
     const scope = await financeScope(session)
-    const transactions = await Transaction.find(unitFilter(filter, scope, unit)).select(PL_SELECT).sort({ date: 1 }).lean()
+    // A row split between units counts for the shares in view only.
+    const transactions = rowsInView(
+      await Transaction.find(unitFilter(filter, scope, unit)).select(PL_SELECT).sort({ date: 1 }).lean(),
+      scope, unit,
+    )
 
     const months = {}
     let unconvertedCount = 0

@@ -18,7 +18,7 @@ import { VAT_TREATMENTS, BIN_REGEX } from '@/lib/tax/catalog'
 import { BASE_CURRENCY, isValidCurrency } from '@/lib/currencies'
 import { parseDhakaDay } from '@/lib/dhakaTime'
 import { getConfig } from '@/lib/getConfig'
-import { isValidUnit, ventureUnit } from '@/lib/units'
+import { isValidUnit, ventureUnit, withLineVentures } from '@/lib/units'
 
 // Mixed-typed money fields can hold legacy non-numeric values; coerce defensively
 // so $sort / $group never blow up on one bad document.
@@ -264,7 +264,7 @@ export async function GET(request) {
 
     // Venture lives on the project, so resolve it to a project id set first.
     if (venture) {
-      const vp = await Project.find({ venture }).select('_id').lean()
+      const vp = await Project.find({ $or: [{ venture }, { ventures: venture }] }).select('_id').lean()
       const ids = vp.map(p => p._id)
       and.push(ids.length ? { $or: [{ projectId: { $in: ids } }, { projectIds: { $in: ids } }] } : { _id: null })
     }
@@ -441,8 +441,8 @@ export async function GET(request) {
     // notes / KYC and contact PII that must not leak through this endpoint.
     await Invoice.populate(rows, [
       { path: 'clientId', select: 'company clientCode userId', populate: { path: 'userId', select: 'name avatar' } },
-      { path: 'projectId',  select: 'name projectCode venture' },
-      { path: 'projectIds', select: 'name projectCode venture' },
+      { path: 'projectId',  select: 'name projectCode venture ventures' },
+      { path: 'projectIds', select: 'name projectCode venture ventures' },
       { path: 'createdBy', select: 'name' },
     ])
 
@@ -538,7 +538,7 @@ export async function POST(request) {
     // rollup / payments would mix two clients' money.
     let project = null
     if (projectId) {
-      project = await Project.findById(projectId).select('clientId venture').lean()
+      project = await Project.findById(projectId).select('clientId venture ventures').lean()
       if (!project) return NextResponse.json({ error: 'Project not found', field: 'projectId' }, { status: 422 })
       if (String(project.clientId) !== String(clientId))
         return NextResponse.json({ error: 'This project belongs to another client', field: 'projectId' }, { status: 422 })
@@ -546,6 +546,8 @@ export async function POST(request) {
 
     // Business unit (lib/units.js): a project invoice belongs to the project's
     // venture; a standalone invoice needs the venture / product / Company chosen.
+    // (A project invoice's lines may name different ventures of the project: the
+    // unit is then the lead of their split — set below, once the lines are priced.)
     const fromProject = ventureUnit(project?.venture || null)
     const unit = fromProject || (typeof bodyUnit === 'string' ? bodyUnit.trim() : '')
     if (!unit)
@@ -571,7 +573,11 @@ export async function POST(request) {
     // discount within bounds, VAT/SD rates in range) so a total can never go negative
     const calc = computeInvoiceTotals({ items, taxRate, discount, vatTreatment: treatment, defaultVatRate })
     if (calc.error) return NextResponse.json({ error: calc.error }, { status: 422 })
-    const { items: processedItems, subtotal, taxAmount: taxAmt, total } = calc
+    const { subtotal, taxAmount: taxAmt, total } = calc
+    // Each line of a project invoice names the venture doing it; the income is split by line value.
+    const lined = withLineVentures(calc.items, project, project ? await getConfig() : null)
+    const processedItems = lined.items
+    const invoiceUnit = lined.unit || unit
 
     const bdt = resolveTotalBDT(invCurrency, total, { totalBDT: bodyTotalBDT, fxRate })
     if (bdt.error) return NextResponse.json({ error: bdt.error, field: 'totalBDT' }, { status: 422 })
@@ -583,7 +589,8 @@ export async function POST(request) {
     const invoice = await new Invoice({
       clientId,
       projectId:   projectId || null,
-      unit,
+      unit:        invoiceUnit,
+      ...(lined.unitSplits && { unitSplits: lined.unitSplits }),
       items:       processedItems,
       issueDate:   issueDate ? new Date(issueDate) : new Date(),
       dueDate:     dueDate   ? new Date(dueDate)   : null,
@@ -623,7 +630,7 @@ export async function POST(request) {
         select: 'company clientCode clientType contactPerson bin vatRegistrationType userId',
         populate: { path: 'userId', select: 'name avatar' },
       },
-      { path: 'projectId', select: 'name projectCode venture' },
+      { path: 'projectId', select: 'name projectCode venture ventures' },
     ])
 
     logActivity({
@@ -634,7 +641,8 @@ export async function POST(request) {
       entityId: invoice._id.toString(),
       changes:  JSON.stringify({
         invoiceNumber: invoice.invoiceNumber, total: invoice.total, currency: invoice.currency,
-        vatTreatment: invoice.vatTreatment, vatAmount: invoice.vatAmount, unit,
+        vatTreatment: invoice.vatTreatment, vatAmount: invoice.vatAmount, unit: invoiceUnit,
+        ...(lined.unitSplits && { unitSplits: lined.unitSplits.map(x => ({ unit: x.unit, amount: x.amount })) }),
       }),
       request,
     })

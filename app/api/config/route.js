@@ -140,13 +140,15 @@ const USAGE_NOUNS = {
 async function unitUsage(key, id) {
   const unit   = KINDS[key].unit(id)
   const checks = [
-    ['transaction', Transaction, { unit }],
-    ['invoice',     Invoice,     { unit }],
-    ['expense',     ProjectExpense, key === 'ventures' ? { $or: [{ unit }, { venture: id }] } : { unit }],
+    ['transaction', Transaction, { $or: [{ unit }, { 'unitSplits.unit': unit }] }],
+    ['invoice',     Invoice,     { $or: [{ unit }, { 'unitSplits.unit': unit }] }],
+    ['expense',     ProjectExpense, key === 'ventures'
+      ? { $or: [{ unit }, { 'unitSplits.unit': unit }, { venture: id }] }
+      : { $or: [{ unit }, { 'unitSplits.unit': unit }] }],
   ]
   if (key === 'ventures') {
     checks.push(
-      ['project',    Project,            { venture: id }],
+      ['project',    Project,            { $or: [{ venture: id }, { ventures: id }] }],
       ['employee',   Employee,           { venture: id }],
       ['onboarding', EmployeeOnboarding, { 'hrData.venture': id }],
       ['role',       CustomRole,         { venture: id }],

@@ -303,7 +303,8 @@ export async function POST(request) {
     let transaction
     const chosenUnit = unit
     if (invoice && invoiceCredit != null) {
-      // Revenue on an invoice belongs to the invoice's unit, whatever was picked.
+      // Revenue on an invoice belongs to the invoice's unit, whatever was picked
+      // (and is split like the invoice when its lines are of several ventures).
       unit = (await invoiceUnits([invoice])).get(String(invoice._id)) ?? unit
       // Credit the invoice (atomic — refused if a concurrent payment took the
       // balance meanwhile) and the project, as the other payment paths do.

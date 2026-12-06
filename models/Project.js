@@ -9,7 +9,11 @@ const ProjectSchema = new mongoose.Schema(
     description: { type: String, default: null },
     clientId:    { type: mongoose.Schema.Types.ObjectId, ref: 'Client', required: true },
 
+    // Lead venture: the project code prefix and the default for its money.
     venture:     { type: String, required: true },
+    // Every venture working on the project, lead first (lib/units.js projectVentureIds;
+    // empty on projects saved before a project could have several).
+    ventures:    { type: [String], default: undefined },
     category:    { type: String, required: true },
     subcategory: { type: String, default: null },
     projectType: { type: String, enum: ['FIXED', 'MONTHLY'], required: true },

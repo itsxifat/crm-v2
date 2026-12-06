@@ -13,7 +13,7 @@ import { getFinanceSettings } from '@/lib/finance/settings'
 import { financeScope } from '@/lib/finance/scope'
 import { COMPANY_UNIT, UNASSIGNED, parseUnit, unitOptions, unitLabel } from '@/lib/units'
 import { plEffect, plFilter, PL_SELECT, round2 } from '@/app/api/accounts/_lib/pl'
-import { unitFilter, inScope, invoiceUnits } from '@/app/api/accounts/_lib/unitScope'
+import { unitFilter, inScope, invoiceUnitShares, rowsByUnit } from '@/app/api/accounts/_lib/unitScope'
 
 // Invoices whose unpaid balance is a receivable (as in the accounts summary).
 const RECEIVABLE_STATUSES = ['SENT', 'PARTIALLY_PAID', 'OVERDUE']
@@ -50,8 +50,10 @@ const marginOf = (income, profit) => (income > 0 ? round2((profit / income) * 10
 //    value in BDT, reversals netted on the side they reverse; a foreign row with
 //    no BDT figure is counted in `unconvertedCount`, never summed at face value.
 //  • `receivable` is what is still owed on issued invoices today (BDT), by the
-//    invoice's unit (its own, else its project's venture, else Company). It is
-//    not limited to the period.
+//    invoice's unit (its own, else its project's venture, else Company) — an
+//    invoice split between ventures by its lines is owed to each for its share.
+//    It is not limited to the period.
+//  • A ledger row split between units (unitSplits) counts in each for its share.
 //  • from / to are Asia/Dhaka days, inclusive; the default is the current
 //    fiscal year (finance settings, July–June unless changed).
 //  • Active ventures and products are always listed; Company, Unassigned and
@@ -82,7 +84,7 @@ export async function GET(request) {
       Transaction.find(unitFilter({ date: { $gte: fromDay.start, $lt: toDay.next }, ...plFilter() }, scope))
         .select(PL_SELECT).lean(),
       Invoice.find({ status: { $in: RECEIVABLE_STATUSES } })
-        .select('total totalBDT paidAmount currency unit projectId projectIds')
+        .select('total totalBDT paidAmount currency unit unitSplits projectId projectIds')
         .lean(),
     ])
 
@@ -93,7 +95,8 @@ export async function GET(request) {
       return byUnit.get(key)
     }
 
-    for (const tx of transactions) {
+    // A row split between units counts in each of them for its share.
+    for (const tx of rowsByUnit(transactions)) {
       const effect = plEffect(tx)
       if (!effect) continue
       const b = bucket(tx.unit || UNASSIGNED)
@@ -110,17 +113,20 @@ export async function GET(request) {
     // BDT figure are listed per currency instead.
     const receivableUnconverted = {}
     if (openInvoices.length) {
-      const units = await invoiceUnits(openInvoices)
+      // An invoice whose lines belong to several ventures is owed to each for its share.
+      const sharesOf = await invoiceUnitShares(openInvoices)
       for (const inv of openInvoices) {
-        const unit = units.get(String(inv._id))
-        if (!inScope(scope, unit)) continue
         const total       = Number(inv.total) || 0
         const outstanding = Math.max(0, total - (Number(inv.paidAmount) || 0))
         if (outstanding <= 0) continue
         const cur = inv.currency || BASE_CURRENCY
-        if (cur === BASE_CURRENCY) bucket(unit).receivable += outstanding
-        else if (Number(inv.totalBDT) > 0 && total > 0) bucket(unit).receivable += outstanding * (Number(inv.totalBDT) / total)
-        else receivableUnconverted[cur] = (receivableUnconverted[cur] ?? 0) + outstanding
+        for (const { unit, share } of sharesOf.get(String(inv._id)) ?? []) {
+          if (!inScope(scope, unit)) continue
+          const owed = outstanding * share
+          if (cur === BASE_CURRENCY) bucket(unit).receivable += owed
+          else if (Number(inv.totalBDT) > 0 && total > 0) bucket(unit).receivable += owed * (Number(inv.totalBDT) / total)
+          else receivableUnconverted[cur] = (receivableUnconverted[cur] ?? 0) + owed
+        }
       }
     }
 

@@ -15,7 +15,7 @@ import { Field, Label, inputClass, textareaClass, selectClass } from '@/componen
 import TaxCodeSelect from '@/components/tax/TaxCodeSelect'
 import UnitSelect from '@/components/finance/UnitSelect'
 import { useConfig } from '@/lib/useConfig'
-import { ventureUnit, unitLabel } from '@/lib/units'
+import { ventureUnit, unitLabel, projectVentureIds, ventureLabelOf, ventureTotals } from '@/lib/units'
 import { dhakaDayKey } from '@/lib/dhakaTime'
 import { VAT_TREATMENTS, VAT_RATE_OPTIONS } from '@/lib/tax/catalog'
 import { computeInvoiceTotals, previewInvoiceTotals, uniformVatRate } from '@/lib/invoiceTotals'
@@ -58,7 +58,7 @@ const SD_OK = ['STANDARD', 'REDUCED', 'EXEMPT']
 
 const blank = v => v === '' || v === null || v === undefined
 const money = n => (Number(n) || 0).toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const emptyItem = () => ({ description: '', quantity: 1, rate: 0, amount: 0, unit: '', vatRate: '', sdRate: '' })
+const emptyItem = (venture = '') => ({ description: '', quantity: 1, rate: 0, amount: 0, unit: '', vatRate: '', sdRate: '', venture })
 const treatmentDefaultRate = t => VAT_TREATMENTS.find(x => x.value === t)?.defaultRate ?? 0
 // Rates a rated treatment may carry — the same rule lib/invoiceTotals enforces
 // (the treatment picks the Mushak-9.1 note: STANDARD 15% → note 4, REDUCED → note 7).
@@ -74,6 +74,7 @@ function toFormItem(i) {
     rate:        i?.rate ?? 0,
     amount:      Number(i?.amount ?? (Number(i?.quantity) || 0) * (Number(i?.rate) || 0)) || 0,
     unit:        i?.unit ?? '',
+    venture:     i?.venture ?? '',
     serviceCode: i?.serviceCode ?? null,
     vatRate:     blank(i?.vatRate) ? '' : i.vatRate,
     sdRate:      blank(i?.sdRate) || Number(i.sdRate) === 0 ? '' : i.sdRate,
@@ -196,6 +197,13 @@ export default function InvoiceForm({ invoice, defaultProjectId, defaultClientId
 
   const selectedProject = projects.find(x => (x.id ?? x._id) === projectId) ?? null
   const projectNet      = selectedProject ? Math.max(0, Number(selectedProject.budget) || 0) : 0
+  // Ventures of the project, lead first. With more than one, each line names
+  // the venture doing it and the income is split between them by line.
+  const projectVentures = projectId
+    ? projectVentureIds(selectedProject ?? (typeof invoice?.projectId === 'object' ? invoice.projectId : null))
+    : []
+  const multiVenture    = projectVentures.length > 1
+  const ventureName     = id => ventureLabelOf(id, config ?? {})
   // Shown read-only for a project invoice (the server books it to the project's venture).
   const projectUnit     = projectId
     ? (ventureUnit(selectedProject?.venture ?? invoice?.projectId?.venture) ?? invoice?.unit ?? null)
@@ -213,11 +221,18 @@ export default function InvoiceForm({ invoice, defaultProjectId, defaultClientId
     const done = (siblings ?? []).filter(i => i.status !== 'CANCELLED')
     const rate = Math.max(0, net - done.reduce((sum, i) => sum + billedNet(i), 0))
     const seq  = done.length + 1
+    const base = done.length > 0
+      ? `[${p.projectCode ?? p.name}] ${p.name} — Invoice ${seq}`
+      : `[${p.projectCode ?? p.name}] ${p.name}`
+    const pv = projectVentureIds(p)
+    if (pv.length > 1) {
+      // One line per venture of the project: enter what each one charges.
+      setItems(pv.map(v => ({ ...emptyItem(v), description: `${base} — ${ventureLabelOf(v, config ?? {})}` })))
+      return
+    }
     setItems([{
-      ...emptyItem(),
-      description: done.length > 0
-        ? `[${p.projectCode ?? p.name}] ${p.name} — Invoice ${seq}`
-        : `[${p.projectCode ?? p.name}] ${p.name}`,
+      ...emptyItem(pv[0] ?? ''),
+      description: base,
       quantity: 1, rate, amount: rate,
     }])
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -241,13 +256,14 @@ export default function InvoiceForm({ invoice, defaultProjectId, defaultClientId
   }
 
   function addItem() {
-    setItems(prev => [...prev, emptyItem()])
+    // A single-venture project's lines are all its venture; with several, choose per line.
+    setItems(prev => [...prev, emptyItem(multiVenture ? '' : (projectVentures[0] ?? ''))])
   }
 
   function removeItem(idx) {
     setItems(prev => {
       const next = prev.filter((_, i) => i !== idx)
-      return next.length > 0 ? next : [emptyItem()]
+      return next.length > 0 ? next : [emptyItem(multiVenture ? '' : (projectVentures[0] ?? ''))]
     })
   }
 
@@ -302,6 +318,8 @@ export default function InvoiceForm({ invoice, defaultProjectId, defaultClientId
     quantity:    i.quantity,
     rate:        i.rate,
     unit:        blank(i.unit) ? null : String(i.unit).trim(),
+    // The server gives a line without a venture of the project the lead venture.
+    venture:     projectVentures.includes(i.venture) ? i.venture : null,
     serviceCode: i.serviceCode || null,
     vatRate:     perLineVat && ratesOn && !blank(i.vatRate) ? Number(i.vatRate) : null,
     sdRate:      showSd && sdAllowed && !blank(i.sdRate) ? Number(i.sdRate) : null,
@@ -314,6 +332,10 @@ export default function InvoiceForm({ invoice, defaultProjectId, defaultClientId
   }
   const preview = previewInvoiceTotals(calcParams)
   const { subtotal, taxAmount, total } = preview
+  // What each venture charges on this invoice (Σ quantity × rate of its lines).
+  const byVenture = multiVenture
+    ? ventureTotals(items.map(i => ({ ...i, venture: projectVentures.includes(i.venture) ? i.venture : '' })), { config: config ?? {} })
+    : []
   const discountMax = isVat ? subtotal : subtotal + taxAmount
   const showUnit = isVat || items.some(i => !blank(i.unit))
 
@@ -339,6 +361,10 @@ export default function InvoiceForm({ invoice, defaultProjectId, defaultClientId
       toast.error('Each item needs a quantity greater than 0'); return
     }
     if (!projectId && !unit) { toast.error('Choose the venture / product for this invoice'); return }
+    if (multiVenture) {
+      const missing = items.findIndex(i => !projectVentures.includes(i.venture))
+      if (missing >= 0) { toast.error(`Choose the venture for line ${missing + 1}`); return }
+    }
     // Same rules the server applies (lib/invoiceTotals) — fail fast with its message.
     const check = computeInvoiceTotals(calcParams)
     if (check.error) { toast.error(check.error); return }
@@ -485,18 +511,22 @@ export default function InvoiceForm({ invoice, defaultProjectId, defaultClientId
 
             {clientId && (
               <div className="sm:max-w-sm">
-                <Label required={!projectId}>Venture / product</Label>
+                <Label required={!projectId}>{multiVenture ? 'Ventures' : 'Venture / product'}</Label>
                 {projectId ? (
                   <div className={cn(ic, 'cursor-not-allowed items-center bg-gray-50')}>
                     <span className="truncate text-gray-700">
-                      {projectUnit || projects.length > 0 ? unitLabel(projectUnit, config ?? {}) : 'Loading…'}
+                      {multiVenture
+                        ? projectVentures.map(ventureName).join(' + ')
+                        : (projectUnit || projects.length > 0 ? unitLabel(projectUnit, config ?? {}) : 'Loading…')}
                     </span>
                   </div>
                 ) : (
                   <UnitSelect value={unit} onChange={v => setUnit(v ?? '')} required />
                 )}
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                  {projectId ? 'Follows the project’s venture.' : 'Where this invoice’s income is reported.'}
+                  {multiVenture
+                    ? 'Each line names the venture doing it; income is split between them by line.'
+                    : projectId ? 'Follows the project’s venture.' : 'Where this invoice’s income is reported.'}
                 </p>
               </div>
             )}
@@ -648,9 +678,10 @@ export default function InvoiceForm({ invoice, defaultProjectId, defaultClientId
 
           <CardContent>
             <div className="-mx-1 overflow-x-auto px-1">
-              <table className="w-full min-w-[620px] border-separate" style={{ borderSpacing: '0 6px' }}>
+              <table className={cn('w-full border-separate', multiVenture ? 'min-w-[760px]' : 'min-w-[620px]')} style={{ borderSpacing: '0 6px' }}>
                 <thead>
                   <tr>
+                    {multiVenture && <th className={cn(th, 'w-36')}>Venture</th>}
                     <th className={th}>Description</th>
                     {showUnit && <th className={cn(th, 'w-24')}>Unit</th>}
                     <th className={cn(th, 'w-20')}>Qty</th>
@@ -666,6 +697,17 @@ export default function InvoiceForm({ invoice, defaultProjectId, defaultClientId
                     const line = preview.items[idx]
                     return (
                       <tr key={idx} className="align-top">
+                        {multiVenture && (
+                          <td className="px-1">
+                            <select value={projectVentures.includes(item.venture) ? item.venture : ''}
+                              onChange={e => updateItem(idx, 'venture', e.target.value)}
+                              aria-label={`Venture for line ${idx + 1}`}
+                              className={cn(selectClass, 'pl-2 pr-7', !projectVentures.includes(item.venture) && 'text-muted-foreground')}>
+                              <option value="" disabled>Choose…</option>
+                              {projectVentures.map(v => <option key={v} value={v}>{ventureName(v)}</option>)}
+                            </select>
+                          </td>
+                        )}
                         <td className="px-1">
                           <input value={item.description}
                             onChange={e => updateItem(idx, 'description', e.target.value)}
@@ -734,6 +776,27 @@ export default function InvoiceForm({ invoice, defaultProjectId, defaultClientId
                 {UNIT_PRESETS.map(u => <option key={u} value={u} />)}
               </datalist>
             </div>
+
+            {/* What each venture charges */}
+            {multiVenture && (
+              <div className="mt-4 rounded-lg bg-gray-50 px-3.5 py-3">
+                <p className="mb-1.5 text-[13px] font-medium text-gray-900">By venture</p>
+                <ul className="space-y-1">
+                  {byVenture.map(v => (
+                    <li key={v.venture || '-'} className="flex items-center justify-between gap-3 text-xs">
+                      <span className={v.venture ? 'text-gray-700' : 'text-amber-700'}>{v.venture ? v.label : 'No venture chosen'}</span>
+                      <span className="tabular-nums text-gray-900">
+                        ৳ {money(v.amount)}
+                        {subtotal > 0 && <span className="ml-2 text-muted-foreground">{Math.round((v.amount / subtotal) * 100)}%</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  Before discount and VAT. Payments are booked to each venture in this ratio.
+                </p>
+              </div>
+            )}
 
             {/* Totals */}
             <div className="mt-5 space-y-3 border-t border-gray-100 pt-5">

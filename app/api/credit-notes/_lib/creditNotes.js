@@ -23,7 +23,7 @@ import { entryNumberCounter } from '@/models/TaxEntry'
 import { recordTaxEntry, voidTaxEntry } from '@/lib/tax/engine'
 import { invoiceTaxTotals, snapshotInvoiceParties } from '@/lib/tax/invoiceVat'
 import { round2, CREDIT_NOTE_REASONS, VAT_TREATMENTS } from '@/lib/tax/catalog'
-import { applyInvoicePayment, revertInvoicePayment, pendingPaymentTotal, invoiceUnit } from '@/lib/paymentLedger'
+import { applyInvoicePayment, revertInvoicePayment, pendingPaymentTotal, invoiceUnit, invoiceUnitSplits } from '@/lib/paymentLedger'
 import { postMoneyEntry, preflightMoneyEntry, reverseMoneyEntry } from '@/lib/finance/ledger'
 import { assertBooksOpen, assertTaxOpen } from '@/lib/finance/settings'
 import { releaseSequence } from '@/lib/sequence'
@@ -523,6 +523,7 @@ async function issueNoteLocked(invoice, input, { kind, settlement, reasonText, u
       projectId:   invoice.projectId ?? invoice.projectIds?.[0] ?? null,
       // The refund reduces the revenue of the business unit the invoice belongs to.
       unit:        await invoiceUnit(invoice),
+      unitSplits:  await invoiceUnitSplits(invoice),
       clientId:    idStr(invoice.clientId),
       tax: {
         grossBDT: totalBDT,

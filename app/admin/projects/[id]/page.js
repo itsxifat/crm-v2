@@ -9,9 +9,11 @@ import {
   Pencil, Trash2, Plus, CheckCircle2, Circle,
   Loader2, X, CreditCard, Clock, Calendar,
   ChevronRight, Check, FileText,
-  BookOpen, MessageSquare, Send, Layers, TrendingDown, Users,
+  BookOpen, MessageSquare, Send, Layers, TrendingDown, Users, Receipt,
 } from 'lucide-react'
 import { STATUS_META } from '@/lib/ventures'
+import { projectVentureIds, ventureUnit, ventureLabelOf, unitSharesLabel } from '@/lib/units'
+import UnitSplitField, { splitPayload, splitProblem } from '@/components/finance/UnitSplitField'
 import { useConfig } from '@/lib/useConfig'
 import Image from 'next/image'
 import FileUpload from '@/components/ui/FileUpload'
@@ -38,6 +40,7 @@ import { dhakaDayKey } from '@/lib/dhakaTime'
 import { allowedStatusTransitions, canRenewProject } from '@/lib/projectStatus'
 import { canDo } from '@/lib/rbac'
 import ProjectFilesCard from '@/components/admin/projects/ProjectFilesCard'
+import TeamMembersField, { teamFromProject } from '@/components/admin/projects/TeamMembersField'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -129,6 +132,48 @@ function DialogShell({ title, onClose, size = 'max-w-md', onSubmit, footer, scro
     </div>
   )
 }
+// ─── TeamModal ────────────────────────────────────────────────────────────────
+
+/** Who is on the project's team (besides its project manager). PUT { teamMembers }. */
+function TeamModal({ project, onClose, onSaved }) {
+  const [members, setMembers] = useState(() => teamFromProject(project))
+  const [saving,  setSaving]  = useState(false)
+  const managerId = project.projectManagerId?.id ?? project.projectManagerId?._id ?? project.projectManagerId ?? null
+
+  async function save(e) {
+    e?.preventDefault()
+    setSaving(true)
+    try {
+      const res  = await fetch(`/api/projects/${project.id}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamMembers: members.map(m => m.id) }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(json.error ?? 'The team could not be saved')
+      toast.success('Team saved')
+      onSaved(json.data)
+    } catch (err) {
+      toast.error(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <DialogShell title="Project team" onClose={onClose} size="max-w-lg" onSubmit={save} scroll={false}
+      footer={<>
+        <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+        <Button type="submit" loading={saving}>Save team</Button>
+      </>}>
+      <p className="text-sm text-muted-foreground">
+        Team members see this project, its discussion and files, and submit their own expenses on it from
+        My expenses.{project.projectManagerId?.name ? ` ${project.projectManagerId.name} leads it as project manager.` : ''}
+      </p>
+      <TeamMembersField value={members} onChange={setMembers} excludeIds={[managerId]} />
+    </DialogShell>
+  )
+}
+
 // ─── StatusModal ──────────────────────────────────────────────────────────────
 
 function StatusModal({ project, onClose, onSaved, onRenewed }) {
@@ -286,8 +331,13 @@ function TaskModal({ projectId, task, onClose, onSaved }) {
 
 // ─── ExpenseModal ─────────────────────────────────────────────────────────────
 
-function ExpenseModal({ projectId, onClose, onSaved }) {
-  const { expenseCategories, loading: configLoading } = useConfig()
+function ExpenseModal({ projectId, project, onClose, onSaved }) {
+  const { config, expenseCategories, loading: configLoading } = useConfig()
+  // The cost belongs to one of the project's ventures (its lead unless another
+  // is picked), or is divided between ventures as entered.
+  const ventureUnits = projectVentureIds(project).map(ventureUnit).filter(Boolean)
+  const [unit,  setUnit]  = useState(ventureUnits[0] ?? '')
+  const [split, setSplit] = useState(null)
   const [form, setForm] = useState({
     title: '', amount: '', category: '', subcategory: '',
     date: dhakaDayKey(), notes: '', invoiceUrl: '',
@@ -336,12 +386,16 @@ function ExpenseModal({ projectId, onClose, onSaved }) {
     if (form.payeeType === 'vendor'     && !form.vendorId)         { toast.error('Select a vendor'); return }
     if (form.payeeType === 'employee'   && !form.paidToEmployeeId) { toast.error('Select an employee'); return }
     if (form.payeeType === 'other'      && !form.paidToName?.trim()) { toast.error('Enter a name'); return }
+    const problem = splitProblem(split, form.amount, config)
+    if (problem) { toast.error(problem); return }
     setSaving(true)
     try {
       const res = await fetch(`/api/projects/${projectId}/expenses`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...form,
+          unit:             unit || null,
+          ...(split && { unitSplits: splitPayload(split) }),
           amount:           Number(form.amount),
           subcategory:      form.subcategory      || null,
           invoiceUrl:       form.invoiceUrl       || null,
@@ -450,6 +504,18 @@ function ExpenseModal({ projectId, onClose, onSaved }) {
             <Input value={form.paidToName} onChange={e => setForm(f => ({ ...f, paidToName: e.target.value }))}
               placeholder="Name" />
           )}
+        </div>
+
+        <div className="space-y-2 sm:col-span-2">
+          {ventureUnits.length > 1 && !split && (
+            <Field label="Venture" hint="Which of the project’s ventures this cost belongs to">
+              <Select value={unit} onChange={v => setUnit(v ?? ventureUnits[0])}
+                options={ventureUnits.map(u => ({ value: u, label: ventureLabelOf(u.slice('VENTURE:'.length), config ?? {}) }))}
+              />
+            </Field>
+          )}
+          <UnitSplitField rows={split} onChange={setSplit} total={form.amount}
+            suggested={ventureUnits} current={unit} />
         </div>
 
         <Field label="Notes" className="sm:col-span-2">
@@ -765,13 +831,14 @@ export default function ProjectDetailPage() {
   const { id }  = useParams()
   const router  = useRouter()
   const { data: session } = useSession()
-  const { ventures, paymentMethods } = useConfig()
+  const { config, ventures, paymentMethods } = useConfig()
   const fmtMethod = v => v ? (paymentMethods.find(m => m.value === v)?.label ?? v.replace(/_/g, ' ')) : '—'
   const [project,           setProject]           = useState(null)
   const [loading,           setLoading]           = useState(true)
   const [canViewFinancials, setCanViewFinancials] = useState(true)
   const [tab,               setTab]               = useState('overview')
   const [statusModal,    setStatusModal]    = useState(false)
+  const [teamModal,      setTeamModal]      = useState(false)
   const [expenseModal,   setExpenseModal]   = useState(false)
   const [paymentModal,   setPaymentModal]   = useState(false)
   const [taskModal,      setTaskModal]      = useState(false)
@@ -1160,14 +1227,23 @@ export default function ProjectDetailPage() {
   const TABS           = canViewFinancials ? ALL_TABS : ALL_TABS.filter(t => !FINANCIAL_TABS.has(t))
   // Mirror the API guards: PUT / status / renew need projects.update; DELETE is SUPER_ADMIN-only.
   const canUpdateProject = canDo(session, 'projects.update')
+  // The team can also be changed by someone who assigns projects without editing them.
+  const canManageTeam    = canUpdateProject || canDo(session, 'projects.assign')
+  // On the team (PM or member) and allowed to submit expenses ⇒ "Submit my expense" (My expenses).
+  const uid              = session?.user?.id
+  const onTeam           = !!uid && (
+    (project.projectManagerId?.id ?? project.projectManagerId) === uid ||
+    (project.teamMembers ?? []).some(m => (m?.id ?? m?._id ?? m) === uid)
+  )
+  const canSubmitOwnExpense = onTeam && canDo(session, 'finance.expenses.submit')
   const canDeleteProject = session?.user?.role === 'SUPER_ADMIN' && canDo(session, 'projects.delete')
   const paidAmount     = project.paidAmount  ?? 0
   const projectValue   = project.budget      ?? 0   // the net value; no contract/discount split any more
   const dueAmount      = project.dueAmount   ?? Math.max(0, projectValue - paidAmount)
   const profit         = paidAmount - (project.approvedExpenses ?? 0)
   const utilization    = projectValue > 0 ? Math.round(((project.approvedExpenses ?? 0) / projectValue) * 100) : 0
-  const ventureIdx  = ventures.findIndex(v => v.id === project.venture)
-  const vm          = ventureIdx >= 0 ? ventures[ventureIdx] : { label: project.venture }
+  // Every venture of the project, lead first (older projects: just `venture`).
+  const ventureNames = projectVentureIds(project).map(id => ventures.find(v => v.id === id)?.label ?? id)
   const doneTasks   = project.tasks?.filter(t => t.status === 'COMPLETED').length ?? 0
   const totalTasks  = project.tasks?.length ?? 0
   const taskPct     = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0
@@ -1223,7 +1299,7 @@ export default function ProjectDetailPage() {
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
           {project.projectCode && <span className="font-mono text-[13px]">{project.projectCode}</span>}
           {project.projectCode && <span className="text-gray-300">·</span>}
-          <span>{vm.label ?? project.venture}</span>
+          <span title={ventureNames.length > 1 ? `Lead venture: ${ventureNames[0]}` : undefined}>{ventureNames.join(' + ')}</span>
           <span className="text-gray-300">·</span>
           <span>{project.projectType === 'MONTHLY' ? 'Monthly retainer' : 'Fixed project'}</span>
           {isOverdue && (
@@ -1371,13 +1447,23 @@ export default function ProjectDetailPage() {
             {/* Files: encloud folder, shared links, the client's link */}
             <ProjectFilesCard projectId={id} canUpdate={canUpdateProject} />
 
-            {/* Team */}
-            {(project.teamMembers?.length > 0 || project.projectManagerId) && (
+            {/* Team: its project manager and members (Edit team: projects.update / projects.assign) */}
+            {(project.teamMembers?.length > 0 || project.projectManagerId || canManageTeam) && (
               <Card>
                 <CardHeader>
                   <CardTitle>Team</CardTitle>
+                  {canManageTeam && (
+                    <CardAction>
+                      <Button variant="ghost" size="xs" onClick={() => setTeamModal(true)}>
+                        {project.teamMembers?.length > 0 ? 'Edit team' : <><Plus /> Add people</>}
+                      </Button>
+                    </CardAction>
+                  )}
                 </CardHeader>
                 <CardContent className="space-y-3">
+                  {!project.projectManagerId && !(project.teamMembers?.length > 0) && (
+                    <p className="text-sm text-muted-foreground">No one on this project yet. Team members submit their own expenses on it from My expenses.</p>
+                  )}
                   {project.projectManagerId && (
                     <div className="flex items-center gap-2.5">
                       <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-medium text-gray-700">
@@ -1410,6 +1496,11 @@ export default function ProjectDetailPage() {
                 <Button variant="ghost" className="w-full justify-start" onClick={() => { setTab('tasks'); setTaskModal(true) }}>
                   <Plus className="text-gray-400" /> New task
                 </Button>
+                {canSubmitOwnExpense && (
+                  <Button variant="ghost" className="w-full justify-start" href={`/admin/my-expenses?project=${id}`}>
+                    <Receipt className="text-gray-400" /> Submit my expense
+                  </Button>
+                )}
                 {canViewFinancials && (<>
                   <Button variant="ghost" className="w-full justify-start" onClick={() => { setTab('expenses'); setExpenseModal(true) }}>
                     <TrendingDown className="text-gray-400" /> Submit expense
@@ -1646,7 +1737,18 @@ export default function ProjectDetailPage() {
               <TableBody>
                 {project.expenses.map(e => (
                   <TableRow key={e.id ?? e._id}>
-                    <TableCell className="font-medium text-gray-900">{e.title}</TableCell>
+                    <TableCell className="font-medium text-gray-900">
+                      {e.title}
+                      {e.submittedBy?.name && (
+                        <p className="mt-0.5 text-xs font-normal text-muted-foreground">
+                          {e.origin === 'REIMBURSEMENT' ? 'Own expense of' : 'Added by'} {e.submittedBy.name}
+                        </p>
+                      )}
+                      {/* Which venture carries it — shown when the project has several, or the cost is split. */}
+                      {(ventureNames.length > 1 || e.unitSplits?.length > 1) && e.unit && (
+                        <p className="mt-0.5 text-xs font-normal text-muted-foreground">{unitSharesLabel(e, config ?? {}, { money: n => fmtMoney(n, e.currency) })}</p>
+                      )}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">
                       {e.category}{e.subcategory ? ` / ${e.subcategory}` : ''}
                     </TableCell>
@@ -2436,13 +2538,17 @@ export default function ProjectDetailPage() {
       })()}
 
       {/* ── Modals ── */}
+      {teamModal && (
+        <TeamModal project={project} onClose={() => setTeamModal(false)}
+          onSaved={() => { setTeamModal(false); load() }} />
+      )}
       {statusModal && (
         <StatusModal project={project} onClose={() => setStatusModal(false)}
           onSaved={s => setProject(p => ({ ...p, status: s }))}
           onRenewed={np => router.push(`/admin/projects/${np.id}`)} />
       )}
       {expenseModal && (
-        <ExpenseModal projectId={id} onClose={() => setExpenseModal(false)} onSaved={() => load()} />
+        <ExpenseModal projectId={id} project={project} onClose={() => setExpenseModal(false)} onSaved={() => load()} />
       )}
       {paymentModal && (
         <PaymentModal projectId={id} project={project} onClose={() => setPaymentModal(false)}

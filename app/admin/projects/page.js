@@ -5,6 +5,7 @@ import { Plus, Search, Eye, Pencil, Trash2, ChevronDown, Check, FolderKanban } f
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { STATUS_META } from '@/lib/ventures'
+import { projectVentureIds } from '@/lib/units'
 import { useConfig } from '@/lib/useConfig'
 import TkAmt from '@/components/ui/TkAmt'
 import Select from '@/components/ui/Select'
@@ -384,7 +385,7 @@ export default function ProjectsPage() {
             </TableHeader>
             <TableBody>
               {projects.map(p => {
-                const vm      = ventures.find(v => v.id === p.venture) ?? {}
+                const ventureNames = projectVentureIds(p).map(id => ventures.find(v => v.id === id)?.label ?? id)
                 const due     = p.projectType === 'FIXED' ? p.deadline : p.currentPeriodEnd
                 // Overdue once the due day (Asia/Dhaka) has passed; renewed retainers are never overdue.
                 const isOverd = due && dhakaDayKey(due) < dhakaDayKey() && !['DELIVERED','CANCELLED','APPROVED','RENEWED'].includes(p.status)
@@ -404,7 +405,12 @@ export default function ProjectsPage() {
                       <span className="font-mono text-[13px] font-medium text-gray-900">{p.projectCode ?? '—'}</span>
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-gray-600">
-                      {vm.label ?? p.venture}
+                      {ventureNames[0]}
+                      {ventureNames.length > 1 && (
+                        <span className="ml-1 text-xs text-muted-foreground" title={ventureNames.join(', ')}>
+                          +{ventureNames.length - 1}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="min-w-44">
                       <p className="max-w-48 truncate font-medium text-gray-900">{p.name}</p>

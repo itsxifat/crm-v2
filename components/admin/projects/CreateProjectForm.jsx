@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -15,16 +15,22 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card'
 import { Input, Textarea, Field } from '@/components/ui/Input'
 import { cn } from '@/lib/utils'
 import { dhakaDayKey } from '@/lib/dhakaTime'
+import { projectVentureIds } from '@/lib/units'
+import TeamMembersField, { teamFromProject } from '@/components/admin/projects/TeamMembersField'
 
 const schema = z.object({
   name:             z.string().min(1, 'Project name required'),
   description:      z.string().optional(),
   clientId:         z.string().min(1, 'Client required'),
-  venture:          z.string().min(1, 'Venture required'),
+  // Every venture working on the project; the first is the lead.
+  ventures:         z.array(z.string().min(1)).min(1, 'Choose at least one venture'),
   category:         z.string().min(1, 'Category required'),
   subcategory:      z.string().optional(),
   projectType:      z.enum(['FIXED', 'MONTHLY'], { required_error: 'Project type required' }),
   projectManagerId: z.string().optional(),
+  // People on the project's team (staff logins): they see the project and submit
+  // their own expenses on it from My Expenses.
+  teamMembers:      z.array(z.object({ id: z.string().min(1), name: z.string().optional(), avatar: z.string().nullable().optional() })).default([]),
   priority:         z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).default('MEDIUM'),
   startDate:        z.string().optional(),
   deadline:         z.string().optional(),
@@ -88,11 +94,12 @@ export default function CreateProjectForm({ project }) {
       name:             project.name             ?? '',
       description:      project.description      ?? '',
       clientId:         extractId(project.clientId),
-      venture:          project.venture           ?? '',
+      ventures:         projectVentureIds(project),
       category:         project.category          ?? '',
       subcategory:      project.subcategory       ?? '',
       projectType:      project.projectType       ?? 'FIXED',
       projectManagerId: extractId(project.projectManagerId),
+      teamMembers:      teamFromProject(project),
       priority:         project.priority          ?? 'MEDIUM',
       // Calendar day in the business timezone (Asia/Dhaka), not the UTC date.
       startDate:        project.startDate ? dhakaDayKey(project.startDate) : '',
@@ -102,13 +109,15 @@ export default function CreateProjectForm({ project }) {
       tags:             project.tags       ?? '',
     } : {
       clientId: prefillClientId,
+      ventures: [],
+      teamMembers: [],
       priority: 'MEDIUM',
       currency: 'BDT',
       projectType: undefined,
     },
   })
 
-  const venture     = watch('venture')
+  const chosen      = watch('ventures')
   const projectType = watch('projectType')
   const budget      = watch('budget')
   const category    = watch('category')
@@ -136,28 +145,61 @@ export default function CreateProjectForm({ project }) {
       .finally(() => setConfigLoading(false))
   }, [])
 
-  // When the venture changes (create or edit), drop a category / subcategory
-  // that does not exist under the new venture.
-  const prevVenture = useRef(venture)
+  const selected = useMemo(() => (Array.isArray(chosen) ? chosen : []), [chosen])
+
+  // Categories of every chosen venture (a label two ventures share is listed
+  // once, with the subcategories of both).
+  const catMap = useMemo(() => {
+    const out = {}
+    for (const vid of selected) {
+      for (const [label, subs] of Object.entries(svcMap[vid] ?? {})) {
+        out[label] = [...new Set([...(out[label] ?? []), ...subs])]
+      }
+    }
+    return out
+  }, [selected, svcMap])
+
+  // When the ventures change (create or edit), drop a category / subcategory
+  // that none of them offers.
+  const ventureKey  = selected.join('|')
+  const prevVenture = useRef(ventureKey)
   useEffect(() => {
-    if (prevVenture.current === venture) return
-    prevVenture.current = venture
-    const cats = svcMap[venture] ?? {}
-    const cat  = getValues('category')
-    if (!cat || !Object.prototype.hasOwnProperty.call(cats, cat)) {
+    if (prevVenture.current === ventureKey) return
+    prevVenture.current = ventureKey
+    const cat = getValues('category')
+    if (!cat || !Object.prototype.hasOwnProperty.call(catMap, cat)) {
       setValue('category', ''); setValue('subcategory', '')
-    } else if (!(cats[cat] ?? []).includes(getValues('subcategory'))) {
+    } else if (!(catMap[cat] ?? []).includes(getValues('subcategory'))) {
       setValue('subcategory', '')
     }
-  }, [venture, svcMap, getValues, setValue])
+  }, [ventureKey, catMap, getValues, setValue])
 
-  const categories    = venture ? Object.keys(svcMap[venture] ?? {}) : []
-  const subcategories = venture && category ? (svcMap[venture]?.[category] ?? []) : []
+  const categories    = Object.keys(catMap)
+  const subcategories = category ? (catMap[category] ?? []) : []
   const budgetNum     = Number(budget) || 0
+
+  // Click a card to add or remove its venture; the first chosen is the lead.
+  function toggleVenture(id) {
+    const next = selected.includes(id) ? selected.filter(v => v !== id) : [...selected, id]
+    setValue('ventures', next, { shouldValidate: true })
+  }
+  function makeLead(id) {
+    setValue('ventures', [id, ...selected.filter(v => v !== id)], { shouldValidate: true })
+  }
+  // A venture no longer active stays on a project that already has it.
+  const ventureCards = [
+    ...ventures,
+    ...selected.filter(id => !ventures.some(v => v.id === id)).map(id => ({ id, label: id, description: 'Inactive' })),
+  ]
 
   async function onSubmit(data) {
     try {
-      const body = { ...data }
+      // The team as login ids; the project manager leads it and is not listed twice.
+      const body = {
+        ...data,
+        venture: data.ventures[0],
+        teamMembers: data.teamMembers.map(m => m.id).filter(id => id !== data.projectManagerId),
+      }
       // Monthly retainers have billing periods, not a deadline.
       if (body.projectType === 'MONTHLY') body.deadline = ''
       // Create: omit empty optional fields. Edit: send them as null so a
@@ -186,31 +228,55 @@ export default function CreateProjectForm({ project }) {
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
 
-      {/* ── Venture ── */}
-      <SectionCard title="Venture">
+      {/* ── Ventures ── */}
+      <SectionCard title="Ventures">
         {configLoading ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" /> Loading…
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {ventures.map(v => {
-              const active = venture === v.id
-              return (
-                <button key={v.id} type="button"
-                  onClick={() => setValue('venture', v.id, { shouldValidate: true })}
-                  className={optionCard(active)}>
-                  <div className="mb-1 flex items-center gap-2">
-                    <span className={cn('size-2 rounded-full', VENTURE_DOT[v.id] ?? VENTURE_DOT._default)} />
-                    <p className="text-sm font-medium text-gray-900">{v.label}</p>
+          <>
+            <p className="-mt-2 mb-3 text-xs text-muted-foreground">
+              Choose every venture that works on this project. The lead venture sets the project code.
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {ventureCards.map(v => {
+                const active = selected.includes(v.id)
+                const lead   = selected[0] === v.id
+                return (
+                  <div key={v.id} className="relative">
+                    <button type="button" aria-pressed={active}
+                      onClick={() => toggleVenture(v.id)}
+                      className={cn(optionCard(active), 'w-full')}>
+                      <div className="mb-1 flex items-center gap-2 pr-12">
+                        <span className={cn('size-2 rounded-full', VENTURE_DOT[v.id] ?? VENTURE_DOT._default)} />
+                        <p className="text-sm font-medium text-gray-900">{v.label}</p>
+                      </div>
+                      {v.description && <p className="text-xs leading-relaxed text-muted-foreground">{v.description}</p>}
+                    </button>
+                    {lead && (
+                      <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-gray-900 px-2 py-0.5 text-[10px] font-medium text-white">
+                        Lead
+                      </span>
+                    )}
+                    {active && !lead && (
+                      <button type="button" onClick={() => makeLead(v.id)}
+                        className="absolute right-2 top-2.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-gray-100 hover:text-gray-900">
+                        Make lead
+                      </button>
+                    )}
                   </div>
-                  {v.description && <p className="text-xs leading-relaxed text-muted-foreground">{v.description}</p>}
-                </button>
-              )
-            })}
-          </div>
+                )
+              })}
+            </div>
+            {selected.length > 1 && (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Each invoice line names the venture that did the work, and income is split between ventures by line.
+              </p>
+            )}
+          </>
         )}
-        {errors.venture && <p className="mt-2 text-xs text-red-600">{errors.venture.message}</p>}
+        {errors.ventures && <p className="mt-2 text-xs text-red-600">{errors.ventures.message}</p>}
       </SectionCard>
 
       {/* ── Project Type ── */}
@@ -267,8 +333,8 @@ export default function CreateProjectForm({ project }) {
                 field.onChange(v ?? '')
               }}
                 options={categories.map(c => ({ value: c, label: c }))}
-                placeholder="Select…"
-                disabled={!venture || configLoading}
+                placeholder={selected.length ? 'Select…' : 'Choose a venture first'}
+                disabled={selected.length === 0 || configLoading}
               />
             )} />
           </Field>
@@ -332,6 +398,13 @@ export default function CreateProjectForm({ project }) {
                 options={Object.entries(PRIORITY_CONFIG).map(([v, c]) => ({ value: v, label: c.label }))}
                 placeholder="Select…"
               />
+            )} />
+          </Field>
+          <Field label="Team members" className="sm:col-span-2"
+            hint="They see this project and submit their own expenses on it from My expenses.">
+            <Controller name="teamMembers" control={control} render={({ field }) => (
+              <TeamMembersField value={field.value ?? []} onChange={field.onChange}
+                excludeIds={[watch('projectManagerId')]} />
             )} />
           </Field>
           <Field label="Tags" className="sm:col-span-2">

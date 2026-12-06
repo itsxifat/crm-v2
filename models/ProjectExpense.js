@@ -26,6 +26,13 @@ const ExpenseTaxSchema = new mongoose.Schema({
   taxDeductible:     { type: Boolean, default: true },   // false ⇒ disallowed for income tax (e.g. cash salary/rent)
 }, { _id: false })
 
+// Part of an expense carried by one business unit (lib/units.js), as entered.
+const ExpenseUnitSplitSchema = new mongoose.Schema({
+  unit:   { type: String, required: true, trim: true },
+  amount: { type: Number, required: true },   // in the expense currency
+  share:  { type: Number, required: true },
+}, { _id: false })
+
 const ProjectExpenseSchema = new mongoose.Schema(
   {
     // Human-readable id assigned to every expense on creation (EXPYYMM####).
@@ -39,6 +46,9 @@ const ProjectExpenseSchema = new mongoose.Schema(
     // Business unit the cost belongs to (lib/units.js): 'VENTURE:<id>' | 'PRODUCT:<id>' |
     // 'COMPANY'; copied to the ledger row when paid. null = old expense not yet placed.
     unit:        { type: String, default: null, trim: true },
+    // Divided between units: [{ unit, amount, share }] (amounts add up to `amount`),
+    // `unit` being the lead. The payment is booked with the same split.
+    unitSplits:  { type: [ExpenseUnitSplitSchema], default: undefined },
 
     title:       { type: String, required: true, trim: true },
     amount:      { type: Number, required: true },        // amount in `currency`

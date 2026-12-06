@@ -14,7 +14,7 @@ import { dhakaParts, dhakaDate, dhakaMonthStart, dhakaDayStart } from '@/lib/dha
 import { plFilter } from '@/lib/finance/ledger'
 import { financeScope } from '@/lib/finance/scope'
 import { plEffect, PL_SELECT } from '@/app/api/accounts/_lib/pl'
-import { readUnitParam, unitFilter, unitVisible, invoiceUnits } from '@/app/api/accounts/_lib/unitScope'
+import { readUnitParam, unitFilter, rowsInView, invoicesInView } from '@/app/api/accounts/_lib/unitScope'
 
 const MONTH_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 
@@ -79,7 +79,7 @@ export async function GET(request) {
       const monthStart  = dhakaDate(yr, mo - 1, 1)
       const monthEnd    = dhakaDate(yr, mo, 1)
       // All ledger rows of the month (txCount = activity), P&L amounts only.
-      const txInMonth   = await Transaction.find(unitFilter({ date: { $gte: monthStart, $lt: monthEnd } }, scope, unit)).select(PL_SELECT).lean()
+      const txInMonth   = rowsInView(await Transaction.find(unitFilter({ date: { $gte: monthStart, $lt: monthEnd } }, scope, unit)).select(PL_SELECT).lean(), scope, unit)
       const daysInMonth = new Date(Date.UTC(yr, mo, 0)).getUTCDate()
       const dailyData   = []
       for (let d = 1; d <= daysInMonth; d++) {
@@ -169,12 +169,8 @@ export async function GET(request) {
       skip(dash && can.tasks, () => Task.countDocuments({ ...taskFilter, status: 'COMPLETED', completedAt: { $gte: thisMonthStart } })),
 
       // find().lean() triggers post-find decryption hooks; aggregate() does not
-      skip(dash && can.finance, () => Invoice.find().select('status total paidAmount totalBDT currency dueDate unit projectId projectIds').lean()
-        .then(async (list) => {
-          if (scope.all && unit === undefined) return list
-          const units = await invoiceUnits(list)
-          return list.filter(inv => unitVisible(scope, units.get(String(inv._id)), unit))
-        })),
+      skip(dash && can.finance, () => Invoice.find().select('status total paidAmount totalBDT currency dueDate unit unitSplits projectId projectIds').lean()
+        .then(list => invoicesInView(list, scope, unit))),
 
       // Freelancer payouts awaiting account-manager approval (delivered work +
       // pending salary payouts) — replaces the old wallet "withdrawals" metric.
@@ -249,7 +245,8 @@ export async function GET(request) {
       // Fetch 6 months of P&L rows once (amount is a Mixed legacy field, so sums
       // are done in JS). The transaction counts below still cover every ledger row.
       const [allTx6m, txCountThisMonth, txCountLastMonth] = await Promise.all([
-        Transaction.find(unitFilter({ date: { $gte: sixMonthsAgo }, ...plFilter() }, scope, unit)).select(PL_SELECT).lean(),
+        Transaction.find(unitFilter({ date: { $gte: sixMonthsAgo }, ...plFilter() }, scope, unit)).select(PL_SELECT).lean()
+          .then(rows => rowsInView(rows, scope, unit)),
         Transaction.countDocuments(unitFilter({ date: { $gte: thisMonthStart, $lt: nextMonthStart } }, scope, unit)),
         Transaction.countDocuments(unitFilter({ date: { $gte: lastMonthStart, $lt: thisMonthStart } }, scope, unit)),
       ])

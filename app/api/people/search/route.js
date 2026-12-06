@@ -47,6 +47,7 @@ export async function GET(request) {
         if (e.userId?.isActive === false) continue
         employeeResults.push({
           id: e._id.toString(), type: 'EMPLOYEE',
+          userId: e.userId?._id?.toString() ?? null,   // their CRM login (project teams are logins)
           name: e.userId?.name ?? 'Employee', avatar: e.userId?.avatar ?? null,
           sub: [e.designation || e.position, e.department].filter(Boolean).join(' · ') || 'Employee',
         })

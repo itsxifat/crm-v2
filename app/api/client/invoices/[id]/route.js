@@ -35,8 +35,8 @@ export async function GET(_, { params }) {
       .populate({ path: 'clientId', select: 'company clientCode designation address city country userId bin vatNumber', populate: { path: 'userId', select: 'name email phone' } })
       // Only projects of the caller's own companies — an old invoice raised
       // against another client's project must never reveal that project.
-      .populate({ path: 'projectId',  select: 'name projectCode venture category', match: { clientId: { $in: clientIds } } })
-      .populate({ path: 'projectIds', select: 'name projectCode venture category', match: { clientId: { $in: clientIds } } })
+      .populate({ path: 'projectId',  select: 'name projectCode venture ventures category', match: { clientId: { $in: clientIds } } })
+      .populate({ path: 'projectIds', select: 'name projectCode venture ventures category', match: { clientId: { $in: clientIds } } })
 
     if (!invoice) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 

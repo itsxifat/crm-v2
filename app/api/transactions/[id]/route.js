@@ -20,7 +20,8 @@ import { createNotification } from '@/lib/createNotification'
 import { getConfig } from '@/lib/getConfig'
 import { isValidUnit } from '@/lib/units'
 import { financeScope } from '@/lib/finance/scope'
-import { inScope } from '@/app/api/accounts/_lib/unitScope'
+import { inScope, rowInScope } from '@/app/api/accounts/_lib/unitScope'
+import { unitSharesOf } from '@/lib/units'
 import { z } from 'zod'
 
 const optStr = (max) => z.string().max(max).optional().nullable()
@@ -92,7 +93,8 @@ const idStr = v => (v == null || v === '' ? null : String(v?._id ?? v))
 const fail = (error, status, extra = {}) => NextResponse.json({ error, ...extra }, { status })
 
 /**
- * Re-tag an entry to another business unit (lib/units.js). Allowed in open
+ * Re-tag an entry to another business unit (lib/units.js) — wholly: an entry
+ * split between units is put in `unit` alone. Allowed in open
  * periods; in a locked period only while the entry is Unassigned (null). The
  * other half of a reversal pair moves with it, so the unit's P&L still nets to
  * zero, under the same rules. Users who see only their own venture can move
@@ -105,11 +107,12 @@ async function planRetag(existing, unit, scope) {
 
   const paired = await Transaction.find({
     $or: [{ reversalOf: existing._id }, ...(existing.reversalOf ? [{ _id: existing.reversalOf }] : [])],
-  }).select('txnId date unit').lean()
-  const rows = [existing, ...paired].filter(r => (r.unit ?? null) !== unit)
+  }).select('txnId date unit unitSplits').lean()
+  // A row split between units moves wholly to `unit` (its split is dropped).
+  const rows = [existing, ...paired].filter(r => (r.unit ?? null) !== unit || r.unitSplits?.length)
   for (const r of rows) {
     const which = r === existing ? 'This entry' : `Its paired ${existing.reversalOf ? 'original' : 'reversal'} entry ${r.txnId ?? ''}`.trim()
-    if (!inScope(scope, r.unit ?? null)) return { error: fail(`${which} belongs to a venture you cannot see; ask a finance administrator to change it.`, 403) }
+    if (!unitSharesOf(r).every(x => inScope(scope, x.unit))) return { error: fail(`${which} belongs to a venture you cannot see; ask a finance administrator to change it.`, 403) }
     if (r.unit == null) continue
     const locked = await assertBooksOpen(r.date)
     if (locked) {
@@ -143,7 +146,7 @@ export async function GET(request, { params }) {
     const transaction = await Transaction.findById(params.id).populate(POPULATE)
     if (!transaction) return fail('Not found', 404)
     // Outside the viewer's finance scope (another venture) ⇒ as if it did not exist.
-    if (!inScope(await financeScope(session), transaction.unit ?? null)) return fail('Not found', 404)
+    if (!rowInScope(await financeScope(session), transaction)) return fail('Not found', 404)
 
     return NextResponse.json({ data: transaction })
   } catch (err) {
@@ -183,7 +186,7 @@ export async function PUT(request, { params }) {
     const existing = await Transaction.findById(params.id).lean()
     if (!existing) return fail('Not found', 404)
     const scope = await financeScope(session)
-    if (!inScope(scope, existing.unit ?? null)) return fail('Not found', 404)
+    if (!rowInScope(scope, existing)) return fail('Not found', 404)
 
     const { date, txnId, accountId: bodyAccountId, kind: bodyKind, channel: bodyChannel, cheque: bodyCheque, unit: bodyUnit, ...rest } = parsed.data
     const existingKind = existing.kind || 'OPERATING'
@@ -424,12 +427,12 @@ export async function PUT(request, { params }) {
 
     const transaction = await Transaction.findByIdAndUpdate(
       params.id,
-      { $set: update },
+      retag ? { $set: update, $unset: { unitSplits: 1 } } : { $set: update },
       { new: true }
     ).populate(POPULATE)
     const pairedRetagged = retag ? retag.rows.filter(r => String(r._id) !== String(existing._id)) : []
     if (pairedRetagged.length) {
-      await Transaction.updateMany({ _id: { $in: pairedRetagged.map(r => r._id) } }, { $set: { unit: unitTarget } })
+      await Transaction.updateMany({ _id: { $in: pairedRetagged.map(r => r._id) } }, { $set: { unit: unitTarget }, $unset: { unitSplits: 1 } })
     }
 
     // Audit a before/after diff of the fields that actually changed.
@@ -449,6 +452,7 @@ export async function PUT(request, { params }) {
     }
     if (retag) {
       diff.unit = { from: existing.unit ?? null, to: unitTarget }
+      if (existing.unitSplits?.length) diff.unitSplits = { from: existing.unitSplits, to: null }
       if (pairedRetagged.length) diff.unitAlsoOn = pairedRetagged.map(r => r.txnId ?? String(r._id))
     }
 
@@ -489,13 +493,13 @@ async function retagUnit(request, session, id, rawUnit) {
   const existing = await Transaction.findById(id).lean()
   if (!existing) return fail('Not found', 404)
   const scope = await financeScope(session)
-  if (!inScope(scope, existing.unit ?? null)) return fail('Not found', 404)
+  if (!rowInScope(scope, existing)) return fail('Not found', 404)
 
   const plan = await planRetag(existing, unit, scope)
   if (plan.error) return plan.error
 
   if (plan.rows.length) {
-    await Transaction.updateMany({ _id: { $in: plan.rows.map(r => r._id) } }, { $set: { unit } })
+    await Transaction.updateMany({ _id: { $in: plan.rows.map(r => r._id) } }, { $set: { unit }, $unset: { unitSplits: 1 } })
     const paired = plan.rows.filter(r => String(r._id) !== String(existing._id))
     logActivity({
       userId:   session.user.id,
@@ -505,6 +509,7 @@ async function retagUnit(request, session, id, rawUnit) {
       entityId: String(existing._id),
       changes:  JSON.stringify({
         unit: { from: existing.unit ?? null, to: unit },
+        ...(existing.unitSplits?.length ? { unitSplits: { from: existing.unitSplits, to: null } } : {}),
         ...(paired.length ? { unitAlsoOn: paired.map(r => r.txnId ?? String(r._id)) } : {}),
       }),
       request,

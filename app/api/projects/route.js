@@ -15,13 +15,17 @@ import { codeContains } from '@/lib/codes'
 import { getConfig } from '@/lib/getConfig'
 import { logActivity } from '@/lib/logActivity'
 import { syncSoon } from '@/lib/encloud/sync'
+import { checkProjectVentures } from '@/lib/units'
+import { checkProjectTeam } from '@/lib/projectTeam'
 import { z } from 'zod'
 
 const schema = z.object({
   name:             z.string().min(1),
   description:      z.string().optional().nullable(),
   clientId:         z.string().min(1),
-  venture:          z.string().min(1),
+  // Lead venture and / or every venture of the project (lead first or `venture`).
+  venture:          z.string().min(1).optional(),
+  ventures:         z.array(z.string().min(1)).max(20).optional(),
   category:         z.string().min(1),
   subcategory:      z.string().optional().nullable(),
   projectType:      z.enum(['FIXED','MONTHLY']),
@@ -62,9 +66,9 @@ async function buildSearchClause(search, { vendor, financials }) {
     .map(v => v.id)
   const statuses = wordMatches(search, STATUS_WORDS)
 
-  const or = [{ name: rx }, { description: rx }, { category: rx }, { venture: rx }]
+  const or = [{ name: rx }, { description: rx }, { category: rx }, { venture: rx }, { ventures: rx }]
   if (code)              or.push({ projectCode: code })
-  if (ventureIds.length) or.push({ venture: { $in: ventureIds } })
+  if (ventureIds.length) or.push({ venture: { $in: ventureIds } }, { ventures: { $in: ventureIds } })
   if (statuses.length)   or.push({ status: { $in: statuses } })
   // Vendors see only code / name / venture / category / status (VENDOR_FIELDS).
   if (vendor) return { $or: or }
@@ -96,7 +100,7 @@ async function buildSearchClause(search, { vendor, financials }) {
   return { $or: or }
 }
 
-// GET /api/projects?venture=&projectType=&status=&search=&page=&limit=
+// GET /api/projects?venture=&projectType=&status=&search=&mine=&page=&limit=
 export async function GET(request) {
   try {
     const session = await getServerSession(authOptions)
@@ -126,7 +130,8 @@ export async function GET(request) {
       return NextResponse.json({ error: 'Invalid date range' }, { status: 400 })
 
     const filter = {}
-    if (venture)        filter.venture     = venture
+    // A venture finds the projects it leads and those it works on.
+    if (venture)        filter.$and        = [{ $or: [{ venture }, { ventures: venture }] }]
     if (projectType)    filter.projectType = projectType
     if (status)         filter.status      = status
     if (clientIdFilter) filter.clientId    = clientIdFilter
@@ -158,13 +163,17 @@ export async function GET(request) {
     } else if (role !== 'SUPER_ADMIN' && role !== 'MANAGER') {
       filter._id = { $in: [] }
     }
+    // mine=true: only the projects the caller manages or is a team member of (My Expenses).
+    if (searchParams.get('mine') === 'true') {
+      filter.$and = [...(filter.$and ?? []), { $or: [{ projectManagerId: session.user.id }, { teamMembers: session.user.id }] }]
+    }
 
     const populate = [
       { path: 'clientId', select: 'userId clientCode clientType company contactPerson', populate: { path: 'userId', select: 'name avatar' } },
       { path: 'projectManagerId', select: 'name avatar' },
     ]
     const showFinancials = canViewProjectFinancials(session)
-    const VENDOR_FIELDS  = ['id', 'projectCode', 'name', 'venture', 'category', 'status', 'startDate', 'deadline']
+    const VENDOR_FIELDS  = ['id', 'projectCode', 'name', 'venture', 'ventures', 'category', 'status', 'startDate', 'deadline']
     const enrich = (p) => {
       const j = p.toJSON()
       if (role === 'VENDOR') return Object.fromEntries(VENDOR_FIELDS.map(k => [k, j[k] ?? null]))
@@ -215,6 +224,18 @@ export async function POST(request) {
     if (!parsed.success) return NextResponse.json({ error: 'Validation failed', details: parsed.error.flatten() }, { status: 422 })
 
     const data = { ...parsed.data }
+    const chosen = checkProjectVentures(data, await getConfig())
+    if (chosen.error) return NextResponse.json({ error: chosen.error, field: 'ventures' }, { status: 422 })
+    data.venture  = chosen.venture
+    data.ventures = chosen.ventures
+    // Project manager and team members: staff logins (lib/projectTeam.js).
+    const team = await checkProjectTeam({
+      projectManagerId: data.projectManagerId ?? null,
+      teamMembers:      data.teamMembers ?? [],
+    })
+    if (team.error) return NextResponse.json({ error: team.error, field: team.field }, { status: 422 })
+    data.projectManagerId = team.projectManagerId
+    data.teamMembers      = team.teamMembers
     delete data.orderDate                                  // always set server-side
     data.orderDate  = new Date()
     // Date-only values are stored as UTC midnight of the calendar day; the
@@ -240,6 +261,7 @@ export async function POST(request) {
     await project.populate([
       { path: 'clientId', select: 'userId clientCode clientType company contactPerson', populate: { path: 'userId', select: 'name avatar' } },
       { path: 'projectManagerId', select: 'name avatar' },
+      { path: 'teamMembers', select: 'name avatar' },
     ])
     const j = project.toJSON()
     j.profit = (j.paidAmount ?? 0) - (j.approvedExpenses ?? 0)

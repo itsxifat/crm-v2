@@ -13,9 +13,10 @@ import PageHeader from '@/components/ui/PageHeader'
 import { Field, Input, NativeSelect, Textarea, inputClass } from '@/components/ui/Input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table'
 import UnitSelect from '@/components/finance/UnitSelect'
+import UnitSplitField, { splitPayload, splitProblem } from '@/components/finance/UnitSplitField'
 import { CURRENCIES } from '@/lib/currencies'
 import { useConfig, subcategoriesFor } from '@/lib/useConfig'
-import { ventureUnit, isValidUnit, unitLabel } from '@/lib/units'
+import { ventureUnit, isValidUnit, unitLabel, projectVentureIds, ventureLabelOf } from '@/lib/units'
 import { dhakaDayKey } from '@/lib/dhakaTime'
 import { cn } from '@/lib/utils'
 
@@ -37,22 +38,37 @@ const STATUS_LABEL = {
 
 // ─── Submit Expense Modal ─────────────────────────────────────────────────────
 
-function ExpenseModal({ onClose, onSaved }) {
+const projectOptionLabel = (p) => (p.projectCode ? `${p.name} (${p.projectCode})` : p.name)
+
+function ExpenseModal({ onClose, onSaved, initialProjectId = '' }) {
   const [form, setForm] = useState({
     title: '', amount: '', currency: 'BDT',
     date: dhakaDayKey(),
-    projectId: '', category: '', subcategory: '', invoiceUrl: '', notes: '',
+    projectId: initialProjectId, category: '', subcategory: '', invoiceUrl: '', notes: '',
   })
-  const [projects, setProjects] = useState([])
+  // Projects to file the expense under: the ones you are on the team of first, then
+  // (for those who may see every project) the rest.
+  const [myProjects,    setMyProjects]    = useState([])
+  const [otherProjects, setOtherProjects] = useState([])
   const [saving,   setSaving]   = useState(false)
   // Venture / product: picked by hand, else the submitter's own venture; a
   // project decides it (its venture, shown read-only).
   const [unitChoice, setUnitChoice] = useState('')
   const [myVenture,  setMyVenture]  = useState(null)
+  // Divided between ventures: [{ unit, amount }] (null = not split).
+  const [split,      setSplit]      = useState(null)
   const { expenseCategories, config } = useConfig()
 
   useEffect(() => {
-    fetch('/api/projects?limit=100').then(r => r.json()).then(j => setProjects(j.data ?? [])).catch(() => {})
+    Promise.all([
+      fetch('/api/projects?mine=true&limit=200').then(r => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/api/projects?limit=100').then(r => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([mine, all]) => {
+      const own = mine?.data ?? []
+      const ids = new Set(own.map(p => p.id ?? p._id))
+      setMyProjects(own)
+      setOtherProjects((all?.data ?? []).filter(p => !ids.has(p.id ?? p._id)))
+    })
     // Own employee record (404 for staff without one — then nothing is pre-filled).
     fetch('/api/employee/profile')
       .then(r => (r.ok ? r.json() : null))
@@ -67,17 +83,24 @@ function ExpenseModal({ onClose, onSaved }) {
   const hasProof = !!form.invoiceUrl
   const detailOk = hasProof || form.notes.trim().length >= 30
 
-  const project     = form.projectId ? (projects.find(p => (p.id ?? p._id) === form.projectId) ?? null) : null
-  const projectUnit = ventureUnit(project?.venture)
-  const ownUnit     = config && isValidUnit(ventureUnit(myVenture), config) ? ventureUnit(myVenture) : ''
-  const unit        = projectUnit ?? (unitChoice || ownUnit)
+  const projects     = [...myProjects, ...otherProjects]
+  const project      = form.projectId ? (projects.find(p => (p.id ?? p._id) === form.projectId) ?? null) : null
+  // A project's cost is one of its ventures (the lead unless another is picked).
+  const projectUnits = projectVentureIds(project).map(ventureUnit).filter(Boolean)
+  const projectUnit  = projectUnits.length > 1
+    ? (projectUnits.includes(unitChoice) ? unitChoice : projectUnits[0])
+    : (projectUnits[0] ?? null)
+  const ownUnit      = config && isValidUnit(ventureUnit(myVenture), config) ? ventureUnit(myVenture) : ''
+  const unit         = projectUnit ?? (unitChoice || ownUnit)
 
   async function save() {
     if (!form.title.trim())        { toast.error('Enter a reason / title'); return }
     if (!(Number(form.amount) > 0)) { toast.error('Enter a valid amount'); return }
     if (!form.category)            { toast.error('Select a category'); return }
     if (subcats.length > 0 && !form.subcategory) { toast.error('Select a subcategory'); return }
-    if (!unit)                     { toast.error('Choose the venture / product'); return }
+    if (!unit && !split)           { toast.error('Choose the venture / product'); return }
+    const problem = splitProblem(split, form.amount, config)
+    if (problem)                   { toast.error(problem); return }
     if (!detailOk)                 { toast.error('Attach a proof, or describe the expense in detail (30+ characters)'); return }
     setSaving(true)
     try {
@@ -90,6 +113,7 @@ function ExpenseModal({ onClose, onSaved }) {
           date:       form.date,
           projectId:  form.projectId || undefined,
           unit,
+          ...(split && { unitSplits: splitPayload(split) }),
           category:   form.category,
           subcategory: form.subcategory || undefined,
           invoiceUrl: form.invoiceUrl || undefined,
@@ -129,26 +153,49 @@ function ExpenseModal({ onClose, onSaved }) {
           <Field label="Date">
             <Input type="date" value={form.date} onChange={e => set('date', e.target.value)} />
           </Field>
-          <Field label="Project">
+          <Field label="Project" hint={myProjects.length ? undefined : 'Projects you are on the team of are listed here.'}>
             <NativeSelect value={form.projectId} onChange={e => set('projectId', e.target.value)}>
               <option value="">None</option>
-              {projects.map(p => <option key={p.id ?? p._id} value={p.id ?? p._id}>{p.name}</option>)}
+              {myProjects.length > 0 && (
+                <optgroup label="Your projects">
+                  {myProjects.map(p => <option key={p.id ?? p._id} value={p.id ?? p._id}>{projectOptionLabel(p)}</option>)}
+                </optgroup>
+              )}
+              {otherProjects.length > 0 && (
+                <optgroup label={myProjects.length ? 'Other projects' : 'Projects'}>
+                  {otherProjects.map(p => <option key={p.id ?? p._id} value={p.id ?? p._id}>{projectOptionLabel(p)}</option>)}
+                </optgroup>
+              )}
+              {/* A project picked before the lists load (link from a project page). */}
+              {form.projectId && !project && <option value={form.projectId}>Loading…</option>}
             </NativeSelect>
           </Field>
-          <Field
-            label="Venture / product"
-            required
-            className="sm:col-span-2"
-            hint={projectUnit ? 'Follows the project’s venture.' : 'Company / shared if no venture or product owns it.'}
-          >
-            {projectUnit ? (
-              <div className={cn(inputClass, 'cursor-not-allowed items-center bg-gray-50')}>
-                <span className="truncate text-gray-700">{unitLabel(projectUnit, config ?? {})}</span>
-              </div>
-            ) : (
-              <UnitSelect value={unitChoice || ownUnit} onChange={v => setUnitChoice(v ?? '')} required />
-            )}
-          </Field>
+          {!split && (
+            <Field
+              label="Venture / product"
+              required
+              className="sm:col-span-2"
+              hint={projectUnits.length > 1
+                ? 'One of the project’s ventures.'
+                : projectUnit ? 'Follows the project’s venture.' : 'Company / shared if no venture or product owns it.'}
+            >
+              {projectUnits.length > 1 ? (
+                <NativeSelect value={projectUnit} onChange={e => setUnitChoice(e.target.value)}>
+                  {projectUnits.map(u => <option key={u} value={u}>{ventureLabelOf(u.slice('VENTURE:'.length), config ?? {})}</option>)}
+                </NativeSelect>
+              ) : projectUnit ? (
+                <div className={cn(inputClass, 'cursor-not-allowed items-center bg-gray-50')}>
+                  <span className="truncate text-gray-700">{unitLabel(projectUnit, config ?? {})}</span>
+                </div>
+              ) : (
+                <UnitSelect value={unitChoice || ownUnit} onChange={v => setUnitChoice(v ?? '')} required />
+              )}
+            </Field>
+          )}
+          <div className="sm:col-span-2">
+            <UnitSplitField rows={split} onChange={setSplit} total={form.amount} currency={form.currency}
+              suggested={projectUnits} current={unit} />
+          </div>
           <Field
             label="Category"
             required
@@ -204,6 +251,12 @@ export default function MyExpensesPage() {
   const [rows,     setRows]     = useState([])
   const [loading,  setLoading]  = useState(true)
   const [addModal, setAddModal] = useState(false)
+  // ?project=<id> (a project page's "Submit my expense"): open the form for that project.
+  const [linkedProject, setLinkedProject] = useState('')
+  useEffect(() => {
+    const pid = new URLSearchParams(window.location.search).get('project')
+    if (pid && /^[a-f0-9]{24}$/i.test(pid)) { setLinkedProject(pid); setAddModal(true) }
+  }, [])
   const [page,     setPage]     = useState(1)
   const [pages,    setPages]    = useState(1)
   const [total,    setTotal]    = useState(0)
@@ -307,7 +360,14 @@ export default function MyExpensesPage() {
         )}
       </Card>
 
-      {addModal && <ExpenseModal onClose={() => setAddModal(false)} onSaved={() => (page === 1 ? load() : setPage(1))} />}
+      {addModal && (
+        <ExpenseModal initialProjectId={linkedProject}
+          onClose={() => {
+            setAddModal(false)
+            if (linkedProject) { setLinkedProject(''); window.history.replaceState(null, '', window.location.pathname) }
+          }}
+          onSaved={() => (page === 1 ? load() : setPage(1))} />
+      )}
     </div>
   )
 }

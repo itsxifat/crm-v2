@@ -9,6 +9,14 @@ const ChequeSchema = new mongoose.Schema({
   bank: { type: String, trim: true, default: null },
 }, { _id: false })
 
+// Share of a row in one business unit, when the row is split between several
+// (lib/units.js: an invoice whose lines belong to different ventures, an expense
+// divided between ventures). Shares add up to 1; `unit` is the largest one.
+const UnitShareSchema = new mongoose.Schema({
+  unit:  { type: String, required: true, trim: true },
+  share: { type: Number, required: true },
+}, { _id: false })
+
 // Tax breakdown of a settlement (BDT). Income: gross settled = cash + VDS + TDS
 // withheld by the client. Expense: gross bill incl. VAT, VDS/TDS we withheld.
 const TxTaxSchema = new mongoose.Schema({
@@ -91,6 +99,9 @@ const TransactionSchema = new mongoose.Schema(
     // A snapshot set by postMoneyEntry (never null on new rows; a reversal copies its
     // original's). null = Unassigned: old rows scripts/backfill-finance-units.js could not place.
     unit:             { type: String, default: null, trim: true },
+    // Set only when the row is split between units: [{ unit, share }], `unit` above
+    // being the lead (largest share). Reports count the row in each unit for its share.
+    unitSplits:       { type: [UnitShareSchema], default: undefined },
   },
   {
     timestamps: true,
@@ -109,6 +120,7 @@ TransactionSchema.index({ transferId: 1 })
 TransactionSchema.index({ invoiceId: 1 })
 // Finance reports by venture / product (unit) over a date range.
 TransactionSchema.index({ unit: 1, date: 1 })
+TransactionSchema.index({ 'unitSplits.unit': 1, date: 1 }, { sparse: true })
 // Sparse: only movement rows carry a movementId.
 TransactionSchema.index({ movementId: 1 }, { sparse: true })
 // A row can be reversed at most once: two concurrent reversals of the same row

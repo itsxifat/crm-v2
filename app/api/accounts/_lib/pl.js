@@ -26,8 +26,8 @@ import { isPl, plAmountBDT, plFilter, KIND_LABELS, NON_PL_KINDS } from '@/lib/fi
 
 export { plFilter, isPl, plAmountBDT, KIND_LABELS, NON_PL_KINDS }
 
-/** Fields every P&L computation needs from a Transaction (for `.select()`), incl. its business unit. */
-export const PL_SELECT = 'type kind amount amountBDT plAmountBDT currency category expenseCategory reversalOf date unit'
+/** Fields every P&L computation needs from a Transaction (for `.select()`), incl. its business unit(s). */
+export const PL_SELECT = 'type kind amount amountBDT plAmountBDT currency category expenseCategory reversalOf date unit unitSplits'
 
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100
 

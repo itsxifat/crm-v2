@@ -19,6 +19,7 @@ const TYPE_BADGE = {
  *   value     — selected { id, type, name, avatar, sub } or null
  *   onChange  — (person|null) => void
  *   placeholder, typeFilter (show inline type tabs when multiple types)
+ *   filter    — optional (person) => boolean: only matching results are offered
  */
 export default function PeoplePicker({
   types = ['EMPLOYEE', 'FREELANCER', 'AGENCY'],
@@ -26,6 +27,7 @@ export default function PeoplePicker({
   onChange,
   placeholder = 'Search people…',
   typeFilter = true,
+  filter = null,
 }) {
   const [open, setOpen]       = useState(false)
   const [q, setQ]             = useState('')
@@ -36,6 +38,7 @@ export default function PeoplePicker({
   const reqId  = useRef(0)
 
   const effectiveTypes = activeType ? [activeType] : types
+  const shown = filter ? results.filter(filter) : results
 
   const search = useCallback(async (term, searchTypes) => {
     const id = ++reqId.current // ignore out-of-order responses for older terms
@@ -122,10 +125,10 @@ export default function PeoplePicker({
           </div>
 
           <div className="max-h-64 overflow-y-auto p-1">
-            {results.length === 0 && !loading ? (
+            {shown.length === 0 && !loading ? (
               <p className="px-4 py-6 text-center text-sm text-gray-400">{q ? 'No matches' : 'Start typing to search'}</p>
             ) : (
-              results.map(p => (
+              shown.map(p => (
                 <button type="button" key={`${p.type}:${p.id}`} onClick={() => pick(p)}
                   className="w-full flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-gray-100 text-left">
                   <Avatar name={p.name} src={p.avatar} size="xs" />

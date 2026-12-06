@@ -8,10 +8,13 @@ import {
   ProjectPayment, CombinedInvoice, FreelancerAssignment, ProjectDiscussion, ProjectVendor,
 } from '@/models'
 import { logActivity } from '@/lib/logActivity'
-import { requirePerm } from '@/lib/rbac'
+import { requirePerm, canDo } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
 import { canAccessProject, canViewProjectFinancials } from '@/lib/projectAccess'
 import { syncSoon } from '@/lib/encloud/sync'
+import { getConfig } from '@/lib/getConfig'
+import { checkProjectVentures } from '@/lib/units'
+import { checkProjectTeam } from '@/lib/projectTeam'
 import mongoose from 'mongoose'
 
 // Only the client fields the project UI needs — never the client's KYC,
@@ -86,12 +89,22 @@ export async function GET(_, { params }) {
 export async function PUT(request, { params }) {
   try {
     const session = await getServerSession(authOptions)
-    const denied  = requirePerm(session, 'projects.update')
-    if (denied) return denied
+    if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
+    let body
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body))
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 })
+    // Editing a project needs projects.update; changing only its team, projects.assign is enough.
+    const teamOnly = Object.keys(body).length > 0 && Object.keys(body).every(k => k === 'teamMembers' || k === 'projectManagerId')
+    const denied   = requirePerm(session, 'projects.update')
+    if (denied && !(teamOnly && canDo(session, 'projects.assign'))) return denied
     if (!isValidObjectId(params.id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     await connectDB()
 
-    const body = await request.json()
     delete body.orderDate  // immutable
 
     const project = await Project.findById(params.id)
@@ -132,8 +145,44 @@ export async function PUT(request, { params }) {
     // Apply allowed fields via read-modify-save so encryption hooks fire correctly.
     // Status is not editable here — it goes through PATCH /:id/status (state
     // machine + cancel bookkeeping) or POST /:id/renew.
-    const ALLOWED = ['name','description','clientId','venture','category','subcategory',
-      'projectManagerId','priority','startDate','deadline',
+    // Ventures: `ventures` (every venture, with `venture` as the lead when given), or
+    // just `venture` (a single-venture project). Each must be a configured venture.
+    if (body.venture !== undefined || body.ventures !== undefined) {
+      const chosen = checkProjectVentures({
+        venture:  body.venture ?? undefined,
+        ventures: body.ventures ?? undefined,
+      }, await getConfig())
+      if (chosen.error) return NextResponse.json({ error: chosen.error, field: 'ventures' }, { status: 422 })
+      project.venture  = chosen.venture
+      project.ventures = chosen.ventures
+    }
+
+    // Project manager and team members: staff logins (lib/projectTeam.js). Sending only
+    // `teamMembers` changes the team (the project page's "Edit team"); a new project
+    // manager who was a member leaves the member list (they lead the team).
+    const prevTeam = {
+      projectManagerId: project.projectManagerId ? String(project.projectManagerId) : null,
+      teamMembers:      (project.teamMembers ?? []).map(String),
+    }
+    if (body.projectManagerId !== undefined || body.teamMembers !== undefined) {
+      const team = await checkProjectTeam(
+        { projectManagerId: body.projectManagerId, teamMembers: body.teamMembers },
+        { current: prevTeam },
+      )
+      if (team.error) return NextResponse.json({ error: team.error, field: team.field }, { status: 422 })
+      if (team.projectManagerId !== undefined) project.projectManagerId = team.projectManagerId
+      if (team.teamMembers !== undefined) project.teamMembers = team.teamMembers
+      else if (team.projectManagerId) project.teamMembers = prevTeam.teamMembers.filter(id => id !== team.projectManagerId)
+    }
+    const nextTeam = {
+      projectManagerId: project.projectManagerId ? String(project.projectManagerId) : null,
+      teamMembers:      (project.teamMembers ?? []).map(String),
+    }
+    const teamChanged = nextTeam.projectManagerId !== prevTeam.projectManagerId ||
+      nextTeam.teamMembers.join() !== prevTeam.teamMembers.join()
+
+    const ALLOWED = ['name','description','clientId','category','subcategory',
+      'priority','startDate','deadline',
       'budget','currency','tags']
 
     // Legacy `discount` (dropped from the schema, folded into budget by
@@ -166,6 +215,7 @@ export async function PUT(request, { params }) {
     await project.populate([
       CLIENT_POPULATE,
       { path: 'projectManagerId', select: 'name avatar' },
+      { path: 'teamMembers', select: 'name avatar' },
     ])
 
     const pid         = new mongoose.Types.ObjectId(params.id)
@@ -211,7 +261,10 @@ export async function PUT(request, { params }) {
       action:   'UPDATE',
       entity:   'PROJECT',
       entityId: params.id,
-      changes:  JSON.stringify({ name: project.name, status: project.status }),
+      changes:  JSON.stringify({
+        name: project.name, status: project.status,
+        ...(teamChanged && { team: { from: prevTeam, to: nextTeam } }),
+      }),
       request,
     })
 

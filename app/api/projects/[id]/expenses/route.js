@@ -11,7 +11,8 @@ import { isValidObjectId } from '@/lib/objectId'
 import { isValidCurrency } from '@/lib/currencies'
 import { logActivity } from '@/lib/logActivity'
 import { buildExpenseTax, supplierVatTypeOf } from '@/lib/expensePayment'
-import { COMPANY_UNIT, ventureUnit } from '@/lib/units'
+import { COMPANY_UNIT, ventureUnit, projectVentureIds, checkSplitInput } from '@/lib/units'
+import { getConfig } from '@/lib/getConfig'
 
 // GET /api/projects/:id/expenses — internal cost data: staff who can view the
 // project AND project financials (same gate as GET /api/projects/:id).
@@ -48,7 +49,10 @@ export async function GET(_, { params }) {
 // Body: { title, category, subcategory?, amount (> 0, gross bill incl. VAT), currency?,
 //   amountBDT? (BDT equivalent for non-BDT; else entered when paid), date?, notes?,
 //   invoiceUrl?, freelancerId | agencyId | vendorId | paidToEmployeeId (at most one), paidToName?,
-//   tax? (same shape as ProjectExpense.tax — VAT in the bill, VDS / TDS to withhold) }
+//   tax? (same shape as ProjectExpense.tax — VAT in the bill, VDS / TDS to withhold),
+//   unit? (one of the project's ventures; default its lead venture),
+//   unitSplits? ([{ unit, amount }] adding up to `amount` — the expense divided between
+//   ventures / products) }
 export async function POST(request, { params }) {
   try {
     const session = await getServerSession(authOptions)
@@ -123,12 +127,24 @@ export async function POST(request, { params }) {
     // Supplier VAT status not given ⇒ the vendor's (decides the input-VAT credit, s.46).
     if (tax && !tax.supplierVatType) tax.supplierVatType = supplierVatTypeOf(vendor)
 
+    // Business unit: a project's costs belong to its venture — the lead venture, or
+    // another of its ventures when chosen — or are divided between units as entered.
+    const config = await getConfig()
+    const split = checkSplitInput(body.unitSplits, { total: amount, config })
+    if (split.error) return NextResponse.json({ error: split.error, field: 'unitSplits' }, { status: 422 })
+    const ventureUnits = projectVentureIds(project).map(ventureUnit)
+    const chosen = typeof body.unit === 'string' ? body.unit.trim() : ''
+    const unit = split.splits?.[0]?.unit
+      ?? (chosen && ventureUnits.includes(chosen) ? chosen : null)
+      ?? ventureUnit(project.venture || null)
+      ?? COMPANY_UNIT
+
     const expense = await new ProjectExpense({
       projectId:        params.id,
       origin:           'PROJECT',
       venture:          project.venture ?? null,
-      // A project's costs belong to its venture (snapshot, like `venture`).
-      unit:             ventureUnit(project.venture || null) || COMPANY_UNIT,
+      unit,
+      ...(split.splits && { unitSplits: split.splits }),
       title,
       amount,
       currency,
@@ -155,7 +171,8 @@ export async function POST(request, { params }) {
       entity:   'EXPENSE',
       entityId: expense._id.toString(),
       changes:  JSON.stringify({
-        expenseId: expense.expenseId ?? null, projectId: params.id, title, category, amount, currency,
+        expenseId: expense.expenseId ?? null, projectId: params.id, title, category, amount, currency, unit,
+        ...(split.splits && { unitSplits: split.splits.map(x => ({ unit: x.unit, amount: x.amount })) }),
         ...(tax && { vat: tax.vatAmount, vds: tax.vdsAmount, tds: tax.tdsAmount, netPayable: tax.netPayable }),
       }),
       request,
