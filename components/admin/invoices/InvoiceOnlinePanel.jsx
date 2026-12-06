@@ -35,6 +35,8 @@ async function api(url, opts) {
 
 function SendModal({ invoiceId, channel, contact, onClose, onSent }) {
   const isEmail = channel === 'EMAIL'
+  // WhatsApp goes through Meta: the approved "payment details" template, no note.
+  const template = !isEmail
   const prefill = isEmail ? contact?.email : contact?.phone
   const [to, setTo] = useState(contact?.masked ? '' : (prefill ?? ''))
   const [note, setNote] = useState('')
@@ -58,16 +60,19 @@ function SendModal({ invoiceId, channel, contact, onClose, onSent }) {
   return (
     <Modal open onOpenChange={o => { if (!o) onClose() }}
       title={isEmail ? 'Email the payment link' : 'Send the payment link on WhatsApp'}
-      description={isEmail ? 'A short email with a Pay now button and the amount due.' : 'A WhatsApp message with the link and the amount due.'}>
+      description={isEmail ? 'A short email with a Pay now button and the amount due.'
+        : 'The “payment details” message: the amount due, your bank details and a View Invoice button that opens the invoice with Pay online.'}>
       <form onSubmit={send} className="space-y-4">
         <Field label={isEmail ? 'Email' : 'WhatsApp number'}
           hint={contact?.masked && prefill ? `Leave empty to use the client's ${isEmail ? 'email' : 'number'} (${prefill}).` : null}>
           <Input type={isEmail ? 'email' : 'tel'} value={to} onChange={e => setTo(e.target.value)}
             placeholder={isEmail ? 'client@company.com' : '01XXXXXXXXX'} required={!prefill} />
         </Field>
-        <Field label="Message (optional)">
-          <Textarea rows={3} value={note} onChange={e => setNote(e.target.value)} placeholder="Added above the link" className="min-h-0 resize-none" />
-        </Field>
+        {!template && (
+          <Field label="Message (optional)">
+            <Textarea rows={3} value={note} onChange={e => setNote(e.target.value)} placeholder="Added above the link" className="min-h-0 resize-none" />
+          </Field>
+        )}
         <ModalFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" loading={sending}>{!sending && (isEmail ? <Mail /> : <MessageCircle />)} Send</Button>
@@ -235,7 +240,9 @@ export default function InvoiceOnlinePanel({ invoice }) {
             {canSend && (
               <div className="flex flex-wrap gap-1.5">
                 <Button variant="outline" size="sm" onClick={() => setSendChannel('EMAIL')} disabled={!d.payable}><Mail /> Email</Button>
-                <Button variant="outline" size="sm" onClick={() => setSendChannel('WHATSAPP')} disabled={!d.payable}><MessageCircle /> WhatsApp</Button>
+                {d.whatsappMeta && (
+                  <Button variant="outline" size="sm" onClick={() => setSendChannel('WHATSAPP')} disabled={!d.payable}><MessageCircle /> WhatsApp</Button>
+                )}
                 {waHref && (
                   <a href={waHref} target="_blank" rel="noopener noreferrer"
                     className="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium text-gray-700 hover:bg-accent">

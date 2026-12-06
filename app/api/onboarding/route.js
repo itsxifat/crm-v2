@@ -89,9 +89,9 @@ export async function POST(request) {
       emailSent = false
     }
 
-    // Fire-and-forget WhatsApp (requires phone number)
+    // WhatsApp (enf_staff_onboarding, the same link as a button), when a phone is given.
     if (phone) {
-      sendOnboardingWhatsApp({ to: phone, name: name || null, link, expiresAt: record.expiresAt })
+      sendOnboardingWhatsApp({ to: phone, name: name || null, token: record.token, expiresAt: record.expiresAt })
     }
 
     return NextResponse.json({ data: record.toJSON(), emailSent, link }, { status: 201 })

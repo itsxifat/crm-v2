@@ -79,6 +79,11 @@ export { default as EncloudLink }           from './EncloudLink.js'
 export { default as IntegrationEvent }      from './IntegrationEvent.js'
 export { default as EnvoSync }              from './EnvoSync.js'
 export { default as NcomSync }              from './NcomSync.js'
+export { default as CallLog }               from './CallLog.js'
+
+// ── WhatsApp (Meta Cloud API) ──
+export { default as WhatsAppMessage }       from './WhatsAppMessage.js'
+export { default as DocumentLink }          from './DocumentLink.js'
 
 // ── Organizer ──
 export { default as Organizer }             from './Organizer.js'

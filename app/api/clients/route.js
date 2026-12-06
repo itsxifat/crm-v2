@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { User, Client, Project, Invoice } from '@/models'
 import { sendClientActivationEmail } from '@/lib/mailer'
+import { sendPortalInviteWhatsApp } from '@/lib/whatsapp'
 import { requirePerm, canDo } from '@/lib/rbac'
 import { maskList, maskDoc, CLIENT_PII, isMaskedValue } from '@/lib/pii'
 import { ciContains } from '@/lib/searchMatch'
@@ -258,6 +259,15 @@ export async function POST(request) {
       } catch (mailErr) {
         console.warn('[POST /api/clients] Activation email failed:', mailErr.message)
       }
+      // The same activation link on WhatsApp (enf_portal_invite), to the person's mobile.
+      sendPortalInviteWhatsApp({
+        to:       [user.phone, isMaskedValue(phone) ? null : phone, companyPhone, altPhone],
+        name:     contactPerson || user.name || name.trim(),
+        company:  client.company || user.name || name.trim(),
+        token:    activationToken,
+        userId:   user._id,
+        clientId: client._id,
+      })
     } else {
       createNotification({
         userId:  user._id,

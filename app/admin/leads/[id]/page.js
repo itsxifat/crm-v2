@@ -23,6 +23,7 @@ import { Input } from '@/components/ui/Input'
 import LeadModal from '@/components/admin/leads/LeadModal'
 import ConvertLeadModal from '@/components/admin/leads/ConvertLeadModal'
 import CallButton from '@/components/telephony/CallButton'
+import CallLogList from '@/components/telephony/CallLogList'
 import { formatCurrency, formatDate, cn } from '@/lib/utils'
 
 // Value is a masked string ('••••••') for users without pii.financial.view
@@ -421,6 +422,16 @@ export default function LeadDetailPage() {
                 </div>
               )}
             </CardContent>
+          </Card>
+
+          {/* Calls with this lead (Envo, lib/telephony/calllog.js) */}
+          <Card className="overflow-hidden">
+            <CardHeader>
+              <CardTitle>Calls</CardTitle>
+            </CardHeader>
+            <div className="border-t border-gray-100">
+              <CallLogList where={{ leadId: id }} limit={5} emptyText="No calls with this lead yet." />
+            </div>
           </Card>
 
           {/* Activity log */}

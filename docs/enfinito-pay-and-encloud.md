@@ -72,6 +72,10 @@ test key).
 
 ## How the edge cases are handled
 
+- **The fee is never credited.** The checkout asks for what is due (VAT included, as on the invoice). If PayStation
+  adds its fee on top, Enfinito Pay reports it as `payment.customer_paid`; the CRM keeps it on the payment
+  (`OnlinePayment.customerPaid`, `ProjectPayment.customerPaid`, shown as "PayStation fee · Total charged") and books
+  only the invoice amount.
 - **The browser coming back is never proof of payment.** Only the signed webhook, or the checkout
   retrieved from Enfinito Pay server to server, settles a payment. A lost webhook is caught when the
   customer returns, and by the worker every minute.

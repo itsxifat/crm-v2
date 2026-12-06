@@ -130,6 +130,10 @@ export async function issueDraftInvoice(invoice, { userId = null, stampSentAt = 
   }
 
   const warnings = await issueWarnings(updated)
+  // The invoice goes to the client on WhatsApp, when that is set up (never waited for).
+  import('@/lib/whatsapp/billing')
+    .then(({ onInvoiceIssued }) => onInvoiceIssued(updated))
+    .catch(err => console.error('[issueDraftInvoice] WhatsApp notice failed', err))
   return { invoice: updated, outputVatEntry, warnings }
 }
 

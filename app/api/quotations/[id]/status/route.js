@@ -73,6 +73,13 @@ export async function PATCH(request, { params }) {
       request,
     })
 
+    // Marked sent: the quotation goes to the client on WhatsApp, when that is set up.
+    if (status === 'SENT') {
+      import('@/lib/whatsapp/billing')
+        .then(({ onQuotationSent }) => onQuotationSent(q))
+        .catch(err => console.error('[PATCH /api/quotations/:id/status] WhatsApp notice failed', err))
+    }
+
     // When a lead-sourced quotation is sent, advance the lead to PROPOSAL_SENT.
     // Only advance from earlier stages so we never regress a lead already in
     // NEGOTIATION / WON / LOST.

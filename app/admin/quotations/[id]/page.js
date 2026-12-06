@@ -22,6 +22,7 @@ import QuotationVatCard from '../_components/QuotationVatCard'
 import QuotationItemCard from '../_components/QuotationItemCard'
 import QuotationTotals from '../_components/QuotationTotals'
 import QuotationPrintView, { openQuotationPrint } from '../_components/QuotationPrintView'
+import WhatsAppPanel from '@/components/whatsapp/WhatsAppPanel'
 import { useQuotationVat } from '../_components/useQuotationVat'
 import {
   STATUS_STYLES, RATED, QUOTATION_CURRENCIES, emptyItem, toFormItem, buildItemsPayload,
@@ -447,6 +448,13 @@ export default function QuotationDetailPage() {
           {q.sourceType === 'CLIENT' && !q.buyerBin && (
             <Badge variant="warning">Client BIN not on file</Badge>
           )}
+        </div>
+      )}
+
+      {/* WhatsApp: send the quotation, and what was sent */}
+      {!editing && (
+        <div className="print:hidden">
+          <WhatsAppPanel quotationId={q.id} reloadKey={q.status} onSent={load} />
         </div>
       )}
 

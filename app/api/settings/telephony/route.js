@@ -11,6 +11,8 @@ import { getPhoneSettings, savePhoneSettings, maskPhoneSettings, SECRET_MASK } f
 import { ping, listExtensions, forgetWebPhoneSessions, API_KEY_RE } from '@/lib/telephony/envo'
 import { STAFF_ROLES } from '@/lib/telephony/access'
 import { phoneWsOrigins } from '@/lib/telephony/csp'
+import { callSyncStatus } from '@/lib/telephony/calllog'
+import { appBaseUrl } from '@/lib/mailer'
 
 const fail = (error, status, extra = {}) => NextResponse.json({ error, ...extra }, { status })
 const superAdminOnly = (session) => (!session || session.user.role !== 'SUPER_ADMIN') ? fail('Forbidden', 403) : null
@@ -44,6 +46,8 @@ async function payload() {
       designation: designation.get(String(u._id)) ?? null,
     })),
     envo,
+    callLog: await callSyncStatus(),
+    callWebhookUrl: `${appBaseUrl()}/api/webhooks/envo-calls`,
     wsOrigins: phoneWsOrigins(),
     canSaveSecrets: (process.env.ENCRYPTION_MASTER_KEY ?? '').length >= 64,
   }
@@ -66,6 +70,7 @@ const bodySchema = z.object({
   enabled:    z.boolean().optional(),
   baseUrl:    z.string().trim().max(300).optional(),
   apiKey:     z.string().trim().max(300).optional(),
+  webhookSecret: z.string().trim().max(300).optional(),
   // userId → extension; '' takes the extension away.
   extensions: z.record(z.string().max(64), z.string().trim().max(8)).optional(),
 }).strict()
@@ -103,6 +108,14 @@ export async function PUT(request) {
         return fail('Keys are stored encrypted: set ENCRYPTION_MASTER_KEY on the server first', 409)
       }
     }
+    if (given(patch.webhookSecret) && patch.webhookSecret) {
+      if (!/^whsec_[A-Za-z0-9_-]{20,}$/.test(patch.webhookSecret)) {
+        return fail('The webhook secret starts with whsec_ (Envo shows it when you add the webhook)', 422, { field: 'webhookSecret' })
+      }
+      if ((process.env.ENCRYPTION_MASTER_KEY ?? '').length < 64) {
+        return fail('Secrets are stored encrypted: set ENCRYPTION_MASTER_KEY on the server first', 409)
+      }
+    }
     const nextKey = given(patch.apiKey) ? patch.apiKey : current.apiKey
     if ((patch.enabled ?? current.enabled) && !nextKey) return fail('Add the API key before turning calling on', 422, { field: 'apiKey' })
 
@@ -136,6 +149,7 @@ export async function PUT(request) {
       changes: JSON.stringify({
         ...patch,
         apiKey: given(patch.apiKey) ? (patch.apiKey ? 'changed' : 'cleared') : 'kept',
+        webhookSecret: given(patch.webhookSecret) ? (patch.webhookSecret ? 'changed' : 'cleared') : 'kept',
       }),
       request,
     })

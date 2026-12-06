@@ -18,4 +18,13 @@ export async function register() {
       console.error('[integrations-worker] failed to start:', err?.message || err)
     }
   }
+  // WhatsApp (Meta Cloud API): queued messages and due / overdue reminders.
+  if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.WHATSAPP_WORKER !== 'off') {
+    try {
+      const { startWhatsAppWorker } = await import('./lib/whatsapp/worker')
+      startWhatsAppWorker()
+    } catch (err) {
+      console.error('[whatsapp-worker] failed to start:', err?.message || err)
+    }
+  }
 }

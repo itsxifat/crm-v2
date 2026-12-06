@@ -7,7 +7,7 @@ import { Setting } from '@/models'
 import { canDo } from '@/lib/rbac'
 
 // Credential blobs are only ever served (masked) by their dedicated endpoints.
-const SECRET_KEYS = ['email_accounts', 'whatsapp_accounts']
+const SECRET_KEYS = ['email_accounts', 'whatsapp_accounts', 'whatsapp_meta']
 // Keys owned by dedicated endpoints / the system — never writable through the
 // generic bulk upsert (credentials merge masked values; gain_disabled seals bootstrap;
 // finance_settings is validated, permission-split and audited by /api/finance/settings,

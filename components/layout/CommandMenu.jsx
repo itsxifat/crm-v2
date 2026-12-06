@@ -7,6 +7,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { CornerDownLeft, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ACCOUNT_NAV, COMMAND_EXTRAS, canSee, visibleNav } from './nav'
+import { usePhone } from '@/components/telephony/PhoneProvider'
 
 /** ⌘K / Ctrl+K quick navigation across every page the user can open. */
 export default function CommandMenu({ open, onOpenChange }) {
@@ -30,16 +31,17 @@ export default function CommandMenu({ open, onOpenChange }) {
 
   useEffect(() => { if (open) { setQuery(''); setIndex(0) } }, [open])
 
+  const hasPhone = !!usePhone()
   const entries = useMemo(() => {
     const out = []
-    for (const entry of visibleNav(session)) {
+    for (const entry of visibleNav(session, { phone: hasPhone })) {
       if (entry.items) entry.items.forEach(i => out.push({ ...i, group: entry.label }))
       else out.push({ ...entry, group: 'Pages' })
     }
     COMMAND_EXTRAS.filter(i => canSee(i, session)).forEach(i => out.push(i))
     ACCOUNT_NAV.filter(i => canSee(i, session)).forEach(i => out.push({ ...i, group: 'Account' }))
     return out
-  }, [session])
+  }, [session, hasPhone])
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()

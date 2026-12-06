@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
-import { User } from '@/models'
+import { User, Client } from '@/models'
 import { validateStrongPassword } from '@/lib/passwordPolicy'
 
 // PATCH /api/client/profile — set/change own password
@@ -32,9 +32,18 @@ export async function PATCH(request) {
       if (!valid) return NextResponse.json({ error: 'Current password is incorrect' }, { status: 400 })
     }
 
+    const firstTime = !!user.mustChangePassword
     user.password = await bcrypt.hash(newPassword, 12)
     user.mustChangePassword = false
     await user.save()
+
+    // Activation finished (the template pack: when the password is saved, not when the
+    // link is opened): "your portal is active" on WhatsApp (enf_portal_activated).
+    if (firstTime) {
+      const { sendPortalActivatedWhatsApp } = await import('@/lib/whatsapp')
+      const c = await Client.findOne({ userId: user._id }).select('companyPhone altPhone').lean().catch(() => null)
+      sendPortalActivatedWhatsApp({ to: [user.phone, c?.companyPhone, c?.altPhone], name: user.name, userId: user._id })
+    }
 
     return NextResponse.json({ success: true })
   } catch (err) {

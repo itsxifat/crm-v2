@@ -6,7 +6,7 @@ import connectDB from '@/lib/mongodb'
 import { User, Employee } from '@/models'
 import { calcProfileCompletion } from '@/models/Employee'
 import { sendProfileCompleteToHR } from '@/lib/mailer'
-import { sendProfileCompleteToHRWhatsApp } from '@/lib/whatsapp'
+import { sendProfileReviewWhatsApp } from '@/lib/whatsapp'
 import { z } from 'zod'
 
 const profileSchema = z.object({
@@ -140,11 +140,13 @@ export async function PUT(request) {
         }).catch(err => console.error('[profile complete HR notify]', err.message))
 
         if (hr.phone) {
-          sendProfileCompleteToHRWhatsApp({
+          sendProfileReviewWhatsApp({
             to:            hr.phone,
+            hrName:        hr.name,
             employeeName:  user.name,
             employeeEmail: user.email,
-            profileUrl:    `${appUrl}/admin/employees/${emp._id}`,
+            employeeId:    emp._id,
+            userId:        user._id,
           })
         }
       })

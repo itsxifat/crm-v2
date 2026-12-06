@@ -2,22 +2,22 @@
 
 /**
  * Who is on the line: the clients, leads and colleagues behind a number
- * (/api/telephony/lookup) and the last calls with it (/api/telephony/history).
+ * (/api/telephony/lookup) and the last calls with it from the call log (/api/calls).
  */
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
-  Building2, UserRound, Headset, ExternalLink, PhoneIncoming, PhoneOutgoing, PhoneMissed, UserPlus, Loader2,
+  Building2, UserRound, Headset, ExternalLink, UserPlus, Loader2,
   AlertTriangle, StickyNote,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import Badge from '@/components/ui/Badge'
 import { usePermission } from '@/components/auth/Can'
 import { formatNumber } from '@/lib/telephony/numbers'
+import CallLogList from './CallLogList'
 
 // Answers per number for a couple of minutes: the panel re-renders, the number does not change.
 const lookups = new Map()
-const histories = new Map()
 const FRESH_MS = 120_000
 
 function cached(map, key, load) {
@@ -63,19 +63,6 @@ export function useCallerLookup(number) {
     return () => { live = false }
   }, [number, nonce])
   return { ...state, reload: () => { lookups.delete(number); setNonce(n => n + 1) } }
-}
-
-function useCallHistory(number) {
-  const [state, setState] = useState({ calls: null, error: null })
-  useEffect(() => {
-    if (!number || number.replace(/\D/g, '').length < 7) { setState({ calls: [], error: null }); return undefined }
-    let live = true
-    cached(histories, number, () => getJson(`/api/telephony/history?number=${encodeURIComponent(number)}`))
-      .then(d => { if (live) setState({ calls: d.calls ?? [], error: null }) })
-      .catch(err => { if (live) setState({ calls: [], error: err.message }) })
-    return () => { live = false }
-  }, [number])
-  return state
 }
 
 // ── Formatting ───────────────────────────────────────────────────────────────
@@ -262,25 +249,9 @@ function OtherMatch({ m }) {
 }
 
 function RecentCalls({ number }) {
-  const { calls, error } = useCallHistory(number)
-  if (error) return <Section title="Recent calls"><p className="px-1.5 text-xs text-muted-foreground">{error}</p></Section>
-  if (!calls) return null
-  if (!calls.length) return <Section title="Recent calls"><p className="px-1.5 text-xs text-muted-foreground">No earlier calls with this number in Envo.</p></Section>
   return (
     <Section title="Recent calls">
-      <ul>
-        {calls.map(c => {
-          const Icon = !c.answered ? PhoneMissed : c.direction === 'outbound' ? PhoneOutgoing : PhoneIncoming
-          return (
-            <li key={c.id} className="flex items-center gap-2 px-1.5 py-1 text-[13px]">
-              <Icon className={cn('size-3.5 shrink-0', c.answered ? 'text-gray-400' : 'text-red-500')} />
-              <span className="text-gray-900">{c.direction === 'outbound' ? 'Outgoing' : c.direction === 'internal' ? 'Internal' : 'Incoming'}</span>
-              <span className="text-muted-foreground">{c.answered ? mmss(c.talkSec) : 'missed'}{c.mine ? ' · you' : ''}</span>
-              <span className="ml-auto text-xs text-muted-foreground">{when(c.startedAt)}</span>
-            </li>
-          )
-        })}
-      </ul>
+      <CallLogList where={{ number }} compact limit={5} emptyText="No earlier calls with this number." />
     </Section>
   )
 }

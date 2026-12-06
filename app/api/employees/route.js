@@ -13,7 +13,7 @@ import { codeContains, codeEquals, compactCode } from '@/lib/codes'
 import { z } from 'zod'
 import bcrypt from 'bcryptjs'
 import { sendEmployeeLoginEmail } from '@/lib/mailer'
-import { sendEmployeeLoginWhatsApp } from '@/lib/whatsapp'
+import { sendStaffAccountWhatsApp } from '@/lib/whatsapp'
 import { logActivity } from '@/lib/logActivity'
 import { maskList, EMPLOYEE_PII } from '@/lib/pii'
 import { applyDueRevisions } from '@/lib/hr/salaryRevisions'
@@ -233,15 +233,12 @@ export async function POST(request) {
       { path: 'customRoleId', select: 'id title department color' },
     ])
 
-    // Fire-and-forget login credentials email + WhatsApp
+    // Fire-and-forget: the login details by email; on WhatsApp only that the account
+    // exists (enf_staff_account) — a password never goes on WhatsApp.
     sendEmployeeLoginEmail({ to: email, name, password: rawPw }).catch(err =>
       console.error('[POST /api/employees] login email failed:', err.message)
     )
-    if (phone) {
-      sendEmployeeLoginWhatsApp({ to: phone, email, name, password: rawPw }).catch(err =>
-        console.error('[POST /api/employees] login WhatsApp failed:', err.message)
-      )
-    }
+    if (phone) sendStaffAccountWhatsApp({ to: phone, name, email, userId: user._id })
 
     logActivity({
       userId:   session.user.id,

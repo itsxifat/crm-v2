@@ -35,6 +35,7 @@ import { VAT_TREATMENTS, CREDIT_NOTE_REASONS, BUYER_BIN_THRESHOLD } from '@/lib/
 import { formatMoney } from '@/lib/currencies'
 import { cn } from '@/lib/utils'
 import { productOwning } from '@/lib/products/catalog'
+import WhatsAppPanel from '@/components/whatsapp/WhatsAppPanel'
 
 const fmt     = (n) => `৳ ${(n ?? 0).toLocaleString('en-BD', { minimumFractionDigits: 2 })}`
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
@@ -988,6 +989,12 @@ export default function InvoiceDetailPage() {
 
       {/* Online payment (Enfinito Pay link) + client files lock (encloud) */}
       {invoice.status !== 'DRAFT' && !fromProduct && <InvoiceOnlinePanel invoice={invoice} />}
+
+      {/* WhatsApp: invoice, payment details, reminders, paid invoice — and what was sent.
+          Envo / NCOM bills (a DRAFT here until paid there): the bill, its reminder, receipts. */}
+      {(fromProduct ? invoice.status !== 'CANCELLED' : invoice.status !== 'DRAFT') && (
+        <WhatsAppPanel invoiceId={invoice.id} reloadKey={`${invoice.status}:${invoice.paidAmount}:${historyKey}`} />
+      )}
 
       {/* VAT summary + settlement breakdown */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">

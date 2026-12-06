@@ -7,9 +7,12 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
+import Link from 'next/link'
+import toast from 'react-hot-toast'
 import {
   Phone, PhoneOff, PhoneIncoming, PhoneOutgoing, PhoneMissed, Mic, MicOff, Pause, Play, Grid3x3, ArrowRightLeft,
   X, ChevronDown, Delete, Loader2, RefreshCw, AlertTriangle, Smartphone, History, Building2, UserRound, Headset,
+  MessageSquareText, ArrowRight,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { usePhone } from './PhoneProvider'
@@ -248,9 +251,15 @@ function Dialer({ phone }) {
       </div>
 
       {tab === 'recent' ? (
-        <RecentList history={state.history}
-          onCall={(h) => phone.dial(h.number, { display: h.display, label: h.label || h.name })}
-          onClear={phone.clearHistory} />
+        <>
+          <RecentList history={state.history}
+            onCall={(h) => phone.dial(h.number, { display: h.display, label: h.label || h.name })}
+            onClear={phone.clearHistory} />
+          <Link href="/admin/calls" onClick={() => phone.setPanelOpen(false)}
+            className="mt-2 flex items-center justify-center gap-1 rounded-lg border border-gray-200/80 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-50">
+            Call log: recordings and notes <ArrowRight className="size-3.5" />
+          </Link>
+        </>
       ) : (
         <>
           <div className="mb-3 flex items-center gap-1.5">
@@ -407,6 +416,63 @@ function CallPill({ phone, call, title, onOpen }) {
   )
 }
 
+/** After a call: a note goes straight onto it in the call log. */
+function AfterCall({ data, onDone }) {
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [saving, setSaving] = useState(false)
+  const talk = data.answeredAt && data.endedAt ? Math.round((data.endedAt - data.answeredAt) / 1000) : 0
+
+  async function save() {
+    if (!text.trim()) return
+    setSaving(true)
+    try {
+      const { title, ...call } = data
+      const res = await fetch('/api/telephony/calls/note', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...call, text }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(j.error || 'Could not save the note')
+      toast.success('Note saved to the call log')
+      onDone()
+    } catch (err) { toast.error(err.message) }
+    finally { setSaving(false) }
+  }
+
+  return (
+    <div className="mx-4 mb-3 rounded-xl border border-gray-200/80 bg-gray-50 p-3">
+      <div className="flex items-start gap-2">
+        <MessageSquareText className="mt-0.5 size-4 shrink-0 text-gray-400" />
+        <p className="min-w-0 flex-1 text-[13px] text-gray-700">
+          Call with <span className="font-medium text-gray-900">{data.title}</span> ended{talk ? ` · ${mmss(talk)}` : ''}
+        </p>
+        <button type="button" onClick={onDone} aria-label="Dismiss" title="Dismiss"
+          className="-m-1 rounded-md p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-900"><X className="size-3.5" /></button>
+      </div>
+      {open ? (
+        <div className="mt-2 space-y-2">
+          <textarea value={text} onChange={e => setText(e.target.value)} rows={3} autoFocus maxLength={2000}
+            placeholder="What was it about? Next steps…"
+            onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save() }}
+            className="w-full resize-y rounded-lg border border-input bg-white px-3 py-2 text-[13px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onDone} className="h-8 rounded-md px-3 text-[13px] text-gray-600 hover:bg-gray-200">Skip</button>
+            <button type="button" onClick={save} disabled={saving || !text.trim()}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-gray-900 px-3 text-[13px] font-medium text-white hover:bg-gray-800 disabled:opacity-40">
+              {saving && <Loader2 className="size-3.5 animate-spin" />} Save note
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setOpen(true)}
+          className="mt-2 inline-flex h-8 items-center rounded-md border border-input bg-white px-3 text-[13px] font-medium text-gray-900 shadow-xs hover:bg-accent">
+          Add a note
+        </button>
+      )}
+    </div>
+  )
+}
+
 /** While a call rings, the tab title says so: the person may be on another tab. */
 function useRingingTitle(ringing, who) {
   useEffect(() => {
@@ -426,6 +492,7 @@ function useRingingTitle(ringing, who) {
 export default function Softphone() {
   const phone = usePhone()
   const [leadFor, setLeadFor] = useState(null)
+  const [afterCall, setAfterCall] = useState(null)
   const state = phone?.state
   const call = state?.call ?? null
   const lookup = useCallerLookup(call?.number ?? '')
@@ -433,6 +500,18 @@ export default function Softphone() {
     call ? (call.label || lookup.matches?.[0]?.title || call.name || call.display || formatNumber(call.number)) : ''
   ), [call, lookup.matches])
   useRingingTitle(call?.direction === 'incoming' && call?.state === 'ringing', title)
+
+  // A call that was talked on (or placed) offers a note once it ends; a new call clears it.
+  useEffect(() => {
+    if (!call) return
+    if (call.state !== 'ended') { setAfterCall(null); return }
+    if (!call.answeredAt && call.direction !== 'outgoing') return
+    setAfterCall({
+      direction: call.direction, number: call.number, startedAt: call.startedAt,
+      answeredAt: call.answeredAt ?? null, endedAt: call.endedAt ?? Date.now(), status: call.status ?? (call.answeredAt ? 'answered' : 'failed'),
+      title,
+    })
+  }, [call?.id, call?.state]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Escape closes an idle dialer.
   useEffect(() => {
@@ -513,7 +592,12 @@ export default function Softphone() {
 
           {call
             ? <CallView key={call.id} phone={phone} call={call} lookup={lookup} onAddLead={addLead} />
-            : <Dialer phone={phone} />}
+            : (
+              <>
+                {afterCall && <AfterCall data={afterCall} onDone={() => setAfterCall(null)} />}
+                <Dialer phone={phone} />
+              </>
+            )}
         </div>
       </div>
       {leadModal}

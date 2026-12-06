@@ -10,7 +10,7 @@ import { ciEquals, ciContains } from '@/lib/searchMatch'
 import { requireStaff, requirePerm, canDo } from '@/lib/rbac'
 import { maskList, FREELANCER_PII } from '@/lib/pii'
 import { sendFreelancerInviteEmail, sendEmployeeLoginEmail } from '@/lib/mailer'
-import { sendFreelancerInviteWhatsApp } from '@/lib/whatsapp'
+import { sendPartnerInviteWhatsApp } from '@/lib/whatsapp'
 import { getConfig } from '@/lib/getConfig'
 import { logActivity } from '@/lib/logActivity'
 import { BIN_REGEX, TIN_REGEX, normalizeBin } from '@/lib/tax/catalog'
@@ -345,15 +345,9 @@ export async function POST(request) {
         console.error('[POST /api/freelancers] invite email failed:', emailErr)
       }
 
+      // WhatsApp: the same set-password link (enf_partner_invite), never the password.
       if (phone) {
-        sendFreelancerInviteWhatsApp({
-          to:       phone,
-          email:    email.toLowerCase(),
-          name:     displayName,
-          link:     inviteLink,
-          type,
-          password: randomPassword,
-        })
+        sendPartnerInviteWhatsApp({ to: phone, name: displayName, type, token: inviteToken, userId: freelancer.userId?._id ?? freelancer.userId })
       }
 
       const response = { data: freelancer, emailSent, verificationRequired: true }

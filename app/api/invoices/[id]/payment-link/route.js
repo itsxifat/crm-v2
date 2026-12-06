@@ -10,7 +10,7 @@ import { isValidObjectId } from '@/lib/objectId'
 import { logActivity } from '@/lib/logActivity'
 import { maskEmail, maskPhone } from '@/lib/pii'
 import { getPaySettings, payReady, keyMode } from '@/lib/integrations/settings'
-import { activeLinkOf, getOrCreateLink, revokeLink, linkJson, invoiceContact } from '@/lib/paymentLinks'
+import { activeLinkOf, getOrCreateLink, revokeLink, linkJson, invoiceContact, metaWhatsAppReady } from '@/lib/paymentLinks'
 import { amountPayableOnline, notPayableReason, onlinePaymentsOf } from '@/lib/onlinePayments'
 
 const fail = (error, status) => NextResponse.json({ error }, { status })
@@ -34,11 +34,12 @@ export async function GET(_, { params }) {
 
     const settings = await getPaySettings()
     const reason = notPayableReason(invoice)
-    const [link, amount, payments, contact] = await Promise.all([
+    const [link, amount, payments, contact, whatsappMeta] = await Promise.all([
       activeLinkOf(invoice._id),
       reason ? 0 : amountPayableOnline(invoice),
       onlinePaymentsOf(invoice._id),
       invoiceContact(invoice),
+      metaWhatsAppReady(),
     ])
     const seeContact = canDo(session, 'pii.contact.view')
     return NextResponse.json({
@@ -51,6 +52,8 @@ export async function GET(_, { params }) {
         amount,
         link:      linkJson(link),
         payments,
+        // WhatsApp goes through Meta (an approved template, no free-text note).
+        whatsappMeta,
         contact:   {
           name:  contact.greet,
           email: contact.email ? (seeContact ? contact.email : maskEmail(contact.email)) : null,

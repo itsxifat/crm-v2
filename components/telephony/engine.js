@@ -440,7 +440,12 @@ export class PhoneEngine {
         at: Date.now(), duration: wasAnswered ? Math.round((Date.now() - answeredAt) / 1000) : 0, status,
       })
       if (failed && !incoming && cause !== 'Canceled') this.notice('error', `Call failed: ${friendlyCause(cause)}`)
-      this.setCall(id, { state: 'ended', endReason: wasAnswered ? null : friendlyCause(cause) })
+      const endedAt = Date.now()
+      this.report({
+        direction: incoming ? 'incoming' : 'outgoing', number,
+        startedAt: c?.startedAt ?? endedAt, answeredAt, endedAt, status,
+      })
+      this.setCall(id, { state: 'ended', endReason: wasAnswered ? null : friendlyCause(cause), endedAt, status })
       window.setTimeout(() => this.setCall(id, null), 2500)
     }
     s.on('ended', (e) => finish(e.cause, false))
@@ -514,6 +519,17 @@ export class PhoneEngine {
         return
       default:
     }
+  }
+
+  /** Puts a finished call in the CRM's call log under this person (one retry). */
+  report(call) {
+    if (!call.number) return
+    const send = () => fetch('/api/telephony/calls/report', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(call), keepalive: true,
+    })
+    send().then(r => { if (r.status >= 500) throw new Error() }).catch(() => {
+      window.setTimeout(() => send().catch(() => {}), 5000)
+    })
   }
 
   // ── Actions (any tab) ────────────────────────────────────────────────────────

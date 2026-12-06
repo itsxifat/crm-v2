@@ -6,6 +6,7 @@ import connectDB from '@/lib/mongodb'
 import { Client, User, CompanyMembership } from '@/models'
 import { findOrCreateClientUser, ensureMembership } from '@/lib/clientAccess'
 import { sendClientActivationEmail } from '@/lib/mailer'
+import { sendPortalInviteWhatsApp } from '@/lib/whatsapp'
 import { createNotification } from '@/lib/createNotification'
 import { logActivity } from '@/lib/logActivity'
 import { requirePerm, canDo } from '@/lib/rbac'
@@ -103,6 +104,14 @@ export async function POST(request, { params }) {
         })
         emailSent = true
       } catch (e) { console.warn('[members POST] activation email failed:', e.message) }
+      sendPortalInviteWhatsApp({
+        to:       [user.phone, isMaskedValue(phone) ? null : phone],
+        name:     user.name,
+        company:  client.company || client.clientCode,
+        token:    activationToken,
+        userId:   user._id,
+        clientId: client._id,
+      })
     } else {
       // Existing person — no password, just let them know they have new access.
       createNotification({

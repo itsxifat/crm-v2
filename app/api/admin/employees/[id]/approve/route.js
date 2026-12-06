@@ -5,7 +5,7 @@ import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { User, Employee } from '@/models'
 import { sendEmployeeApprovedEmail } from '@/lib/mailer'
-import { sendEmployeeApprovedWhatsApp } from '@/lib/whatsapp'
+import { sendProfileApprovedWhatsApp } from '@/lib/whatsapp'
 import { requirePerm } from '@/lib/rbac'
 import { maskDoc, EMPLOYEE_PII } from '@/lib/pii'
 import { isValidObjectId } from '@/lib/objectId'
@@ -57,7 +57,7 @@ export async function POST(request, { params }) {
         console.error('[approve] email failed:', err.message)
       )
       if (user.phone) {
-        sendEmployeeApprovedWhatsApp({ to: user.phone, name: user.name })
+        sendProfileApprovedWhatsApp({ to: user.phone, name: user.name, area: 'admin', userId: user._id })
       }
     }
 

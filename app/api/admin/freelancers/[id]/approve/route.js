@@ -7,7 +7,7 @@ import { User, Freelancer } from '@/models'
 import { requireStaff, requirePerm } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
 import { sendFreelancerApprovedEmail } from '@/lib/mailer'
-import { sendFreelancerApprovedWhatsApp } from '@/lib/whatsapp'
+import { sendProfileApprovedWhatsApp } from '@/lib/whatsapp'
 
 // POST /api/admin/freelancers/[id]/approve
 // body: { action: 'approve' | 'reject', notes?: string }
@@ -78,7 +78,7 @@ export async function POST(request, { params }) {
       sendFreelancerApprovedEmail({ to: user.email, name: user.name }).catch(err =>
         console.error('[freelancer approve] email failed:', err.message)
       )
-      if (user.phone) sendFreelancerApprovedWhatsApp({ to: user.phone, name: user.name })
+      if (user.phone) sendProfileApprovedWhatsApp({ to: user.phone, name: user.name, area: 'freelancer', userId: user._id })
     }
 
     // Status fields only — never the full document (bank details, ID numbers, invite token).

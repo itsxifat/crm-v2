@@ -22,6 +22,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import IntegrationsSettings from '@/components/admin/integrations/IntegrationsSettings'
 import TelephonySettings from '@/components/admin/telephony/TelephonySettings'
+import WhatsAppSettings from '@/components/admin/whatsapp/WhatsAppSettings'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -47,14 +48,6 @@ const PURPOSES = [
   { id: 'freelancer',   label: 'Freelancer invites', description: 'Freelancer/agency panel invites' },
   { id: 'notification', label: 'Notifications',      description: 'System alerts and reminders' },
   { id: 'security',     label: 'Security',           description: 'Password reset codes and alerts' },
-]
-
-const WA_PURPOSES = [
-  { id: 'general',      label: 'General',            description: 'Default fallback for all messages' },
-  { id: 'client',       label: 'Client welcome',     description: 'New client account credentials' },
-  { id: 'freelancer',   label: 'Freelancer invites', description: 'Freelancer/agency panel invites' },
-  { id: 'onboarding',   label: 'Onboarding',         description: 'Employee onboarding invitations' },
-  { id: 'notification', label: 'Notifications',      description: 'System alerts and reminders' },
 ]
 
 // ── Shared design tokens ───────────────────────────────────────────────────────
@@ -239,110 +232,6 @@ function AccountCard({ account, onEdit, onDelete }) {
         <p className="mb-2 truncate text-xs text-muted-foreground">{account.user} · {account.host}:{account.port}</p>
         <div className="flex flex-wrap gap-1.5">
           {account.purposes.map(pid => { const p = PURPOSES.find(x => x.id === pid); return <Badge key={pid} variant="default">{p?.label ?? pid}</Badge> })}
-        </div>
-      </div>
-      <AccountRowActions account={account} onEdit={onEdit} onDelete={onDelete} />
-    </Card>
-  )
-}
-
-// ── WhatsApp sub-components ────────────────────────────────────────────────────
-
-function emptyWAAccount() {
-  return { id: crypto.randomUUID(), label: '', apiKey: '', purposes: [] }
-}
-
-function WAPurposeBadge({ id, selected, onClick }) {
-  const p = WA_PURPOSES.find(x => x.id === id)
-  return <PurposeChip label={p?.label ?? id} title={p?.description} selected={selected} onClick={() => onClick(id)} />
-}
-
-function WAAccountForm({ initial, onSave, onCancel, isSaving }) {
-  const [form,     setForm]     = useState(initial ?? emptyWAAccount())
-  const [showKey,  setShowKey]  = useState(false)
-  const [testing,  setTesting]  = useState(false)
-  const [testTo,   setTestTo]   = useState('')
-  const [showTest, setShowTest] = useState(false)
-
-  function set(field, value) { setForm(f => ({ ...f, [field]: value })) }
-  function togglePurpose(id) {
-    setForm(f => ({ ...f, purposes: f.purposes.includes(id) ? f.purposes.filter(p => p !== id) : [...f.purposes, id] }))
-  }
-  async function testConnection() {
-    if (!form.apiKey) { toast.error('Enter an API key first'); return }
-    if (!testTo)      { toast.error('Enter a phone number to send the test to'); return }
-    setTesting(true)
-    try {
-      const res = await fetch('/api/settings/whatsapp/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: form, sendTo: testTo }) })
-      const j = await res.json()
-      if (!res.ok) throw new Error(j.error)
-      toast.success(j.message || 'Test message sent')
-      setShowTest(false)
-    } catch (err) { toast.error(err.message || 'Test failed') }
-    finally { setTesting(false) }
-  }
-  function validate() {
-    if (!form.label.trim())  { toast.error('Label is required'); return false }
-    if (!form.apiKey.trim()) { toast.error('API key is required'); return false }
-    if (form.purposes.length === 0) { toast.error('Select at least one purpose'); return false }
-    return true
-  }
-  return (
-    <Card className="space-y-5 p-5">
-      <div>
-        <label className={lc}>Account label<Req /></label>
-        <input value={form.label} onChange={e => set('label', e.target.value)} placeholder="e.g. Main WhatsApp" className={ic} />
-      </div>
-      <div>
-        <label className={lc}>API key<Req /></label>
-        <div className="relative">
-          <input type={showKey ? 'text' : 'password'} value={form.apiKey} onChange={e => set('apiKey', e.target.value)} placeholder="enf_live_…" className={`${ic} pr-10 font-mono`} />
-          <button type="button" onClick={() => setShowKey(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600" aria-label={showKey ? 'Hide key' : 'Show key'}>
-            {showKey ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-          </button>
-        </div>
-      </div>
-      <div>
-        <label className={lc} title="Which notifications go through this account">Used for<Req /></label>
-        <div className="flex flex-wrap gap-2">{WA_PURPOSES.map(p => <WAPurposeBadge key={p.id} id={p.id} selected={form.purposes.includes(p.id)} onClick={togglePurpose} />)}</div>
-      </div>
-      <div className="border-t border-gray-100 pt-4">
-        <button type="button" onClick={() => setShowTest(v => !v)} className="mb-2 flex items-center gap-1.5 text-[13px] font-medium text-gray-600 transition-colors hover:text-gray-900">
-          <Send className="size-3.5" /> Send test message {showTest ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-        </button>
-        {showTest && (
-          <div className="flex items-center gap-2">
-            <input value={testTo} onChange={e => setTestTo(e.target.value)} placeholder="+8801XXXXXXXXX" className={cn(ic, 'flex-1')} />
-            <Button variant="outline" onClick={testConnection} loading={testing}>
-              {!testing && <Send />} Send test
-            </Button>
-          </div>
-        )}
-      </div>
-      <div className="flex items-center justify-end gap-2">
-        <Button variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button onClick={() => validate() && onSave(form)} loading={isSaving}>
-          {!isSaving && <Check />} Save account
-        </Button>
-      </div>
-    </Card>
-  )
-}
-
-function WAAccountCard({ account, onEdit, onDelete }) {
-  return (
-    <Card className="flex items-start gap-4 p-4">
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-gray-200/80 bg-white shadow-xs">
-        <MessageCircle className="size-4 text-gray-600" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="mb-0.5 flex flex-wrap items-center gap-2">
-          <p className="text-sm font-semibold text-gray-900">{account.label}</p>
-          {account.purposes.includes('general') && <Badge variant="success">Default</Badge>}
-        </div>
-        <p className="mb-2 font-mono text-xs text-muted-foreground">{account.apiKey ? `${account.apiKey.slice(0, 12)}••••••••` : 'No key'}</p>
-        <div className="flex flex-wrap gap-1.5">
-          {account.purposes.map(pid => { const p = WA_PURPOSES.find(x => x.id === pid); return <Badge key={pid} variant="default">{p?.label ?? pid}</Badge> })}
         </div>
       </div>
       <AccountRowActions account={account} onEdit={onEdit} onDelete={onDelete} />
@@ -714,7 +603,7 @@ const SECTION_GROUPS = [
       { id: 'email',        label: 'Email',          icon: Mail,
         description: 'The accounts the CRM sends email from: invoices, welcome messages, alerts and password resets.' },
       { id: 'whatsapp',     label: 'WhatsApp',       icon: MessageCircle,
-        description: 'The WhatsApp numbers the CRM sends messages from, through Enfinito Cloud.' },
+        description: 'Every WhatsApp message the CRM sends, from your WhatsApp Business number on Meta: billing to clients, portal invites, onboarding and approvals.' },
       { id: 'integrations', label: 'Integrations',   icon: PlugZap,
         description: 'Enfinito Pay, encloud, and the billing of Envo and NCOM.' },
       { id: 'calling',      label: 'Calling (Envo)', icon: PhoneCall,
@@ -1175,7 +1064,7 @@ function ConfigContent() {
   // Per-section load failures. A failed load must not look like an empty list
   // (a later full-replace save would wipe real data), and must not auto-retry
   // in a loop — the user retries explicitly.
-  const [loadErrors, setLoadErrors] = useState({}) // { config?, company?, email?, whatsapp? }
+  const [loadErrors, setLoadErrors] = useState({}) // { config?, company?, email? }
   function setLoadError(key, msg) { setLoadErrors(e => ({ ...e, [key]: msg || 'Request failed' })) }
   function retryLoad(key)          { setLoadErrors(e => { const n = { ...e }; delete n[key]; return n }) }
   async function fetchJson(url) {
@@ -1230,14 +1119,6 @@ function ConfigContent() {
   const [emailMode,    setEmailMode]    = useState('list')
   const [emailEditing, setEmailEditing] = useState(null)
 
-  // ── WhatsApp ──────────────────────────────────────────────────────────────────
-  const [waAccounts, setWaAccounts] = useState([])
-  const [waLoaded,   setWaLoaded]   = useState(false)
-  const [waLoading,  setWaLoading]  = useState(false)
-  const [waSaving,   setWaSaving]   = useState(false)
-  const [waMode,     setWaMode]     = useState('list')
-  const [waEditing,  setWaEditing]  = useState(null)
-
   // ── Lazy loaders ──────────────────────────────────────────────────────────────
 
   useEffect(() => {
@@ -1282,15 +1163,6 @@ function ConfigContent() {
       .catch(err => { toast.error('Failed to load email settings'); setLoadError('email', err.message); setEmailLoading(false) })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, isSuperAdmin, emailLoaded, emailLoading, loadErrors.email])
-
-  useEffect(() => {
-    if (activeTab !== 'whatsapp' || !isSuperAdmin || waLoaded || waLoading || loadErrors.whatsapp) return
-    setWaLoading(true)
-    fetchJson('/api/settings/whatsapp')
-      .then(j => { setWaAccounts(j.data ?? []); setWaLoaded(true); setWaLoading(false) })
-      .catch(err => { toast.error('Failed to load WhatsApp settings'); setLoadError('whatsapp', err.message); setWaLoading(false) })
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, isSuperAdmin, waLoaded, waLoading, loadErrors.whatsapp])
 
   // ── Config (ventures/leads) handlers ─────────────────────────────────────────
 
@@ -1460,25 +1332,6 @@ function ConfigContent() {
   function handleEmailDelete(id) {
     const acct = accounts.find(a => a.id === id)
     setConfirmState({ title: 'Remove email account?', message: `"${acct?.label ?? 'This account'}" will be removed. Emails using this account will fall back to General.`, onConfirm: () => { setConfirmState(null); const u = accounts.filter(a => a.id !== id); setAccounts(u); saveEmail(u) } })
-  }
-
-  // ── WhatsApp ──────────────────────────────────────────────────────────────────
-
-  async function saveWa(updated) {
-    setWaSaving(true)
-    try {
-      const res = await fetch('/api/settings/whatsapp', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) })
-      if (!res.ok) throw new Error((await res.json()).error)
-      toast.success('WhatsApp settings saved')
-      setWaMode('list'); setWaEditing(null)
-    } catch (err) { toast.error(err.message || 'Failed to save') }
-    finally { setWaSaving(false) }
-  }
-  function handleWaAdd(account)  { const u = [...waAccounts, account]; setWaAccounts(u); saveWa(u) }
-  function handleWaEdit(account) { const u = waAccounts.map(a => a.id === account.id ? account : a); setWaAccounts(u); saveWa(u) }
-  function handleWaDelete(id) {
-    const acct = waAccounts.find(a => a.id === id)
-    setConfirmState({ title: 'Remove WhatsApp account?', message: `"${acct?.label ?? 'This account'}" will be removed. Notifications using this account will fall back to General.`, onConfirm: () => { setConfirmState(null); const u = waAccounts.filter(a => a.id !== id); setWaAccounts(u); saveWa(u) } })
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -1862,57 +1715,7 @@ function ConfigContent() {
       )}
 
       {/* ── WhatsApp tab ─────────────────────────────────────────────────────── */}
-      {activeTab === 'whatsapp' && isSuperAdmin && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">
-              {waLoaded ? `${waAccounts.length} account${waAccounts.length === 1 ? '' : 's'}` : ' '}
-            </p>
-            {waMode === 'list' && waLoaded && !waLoading && (
-              <Button onClick={() => { setWaEditing(null); setWaMode('add') }}>
-                <Plus /> Add account
-              </Button>
-            )}
-          </div>
-
-          {loadErrors.whatsapp ? (
-            renderLoadError('whatsapp', 'WhatsApp accounts')
-          ) : waLoading || !waLoaded ? (
-            spinner
-          ) : (
-            <>
-              <div className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800 sm:flex-row sm:items-center sm:justify-between">
-                <span className="flex items-start gap-2">
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                  Link the WhatsApp instance to a phone number in Enfinito Cloud first.
-                </span>
-                <a href="https://api.enfinito.cloud" target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 font-medium underline-offset-4 hover:underline">
-                  Open dashboard <ExternalLink className="size-3.5" />
-                </a>
-              </div>
-              {waMode === 'add' && <WAAccountForm initial={null} onSave={handleWaAdd} onCancel={() => setWaMode('list')} isSaving={waSaving} />}
-              {waAccounts.length === 0 && waMode !== 'add' ? (
-                <Card>
-                  <EmptyState
-                    icon={MessageCircle}
-                    title="No WhatsApp accounts yet"
-                    action={<Button variant="outline" onClick={() => setWaMode('add')}><Plus /> Add account</Button>}
-                  />
-                </Card>
-              ) : (
-                <div className="space-y-3">
-                  {waAccounts.map(account => (
-                    waMode === 'edit' && waEditing?.id === account.id
-                      ? <WAAccountForm key={account.id} initial={waEditing} onSave={handleWaEdit} onCancel={() => { setWaMode('list'); setWaEditing(null) }} isSaving={waSaving} />
-                      : <WAAccountCard key={account.id} account={account} onEdit={a => { setWaEditing(a); setWaMode('edit') }} onDelete={handleWaDelete} />
-                  ))}
-                </div>
-              )}
-              <PurposeReference purposes={WA_PURPOSES} />
-            </>
-          )}
-        </div>
-      )}
+      {activeTab === 'whatsapp' && isSuperAdmin && <WhatsAppSettings />}
 
       {activeTab === 'integrations' && (
         isSuperAdmin ? <IntegrationsSettings /> : sessionStatus === 'loading' ? spinner : (

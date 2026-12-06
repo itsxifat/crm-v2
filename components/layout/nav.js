@@ -29,6 +29,8 @@ export const NAV = [
       { href: '/admin/clients',           label: 'Customers',       icon: UserCheck,     permission: 'sales.customers.view' },
       { href: '/admin/quotations',        label: 'Quotations',      icon: FileSignature, permission: 'sales.quotations.view' },
       { href: '/admin/invoices',          label: 'Invoices',        icon: FileText,      permission: 'sales.invoices.view' },
+      // Everyone with a phone sees their own calls; calls.view sees all of them.
+      { href: '/admin/calls',             label: 'Call logs',       icon: PhoneCall,     permission: 'calls.view', orPhone: true },
       { href: '/admin/password-requests', label: 'Password resets', icon: KeyRound,      permission: 'sales.customers.passwordReset' },
     ],
   },
@@ -140,21 +142,23 @@ export const COMMAND_EXTRAS = [
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-export function canSee(item, session) {
+/** ctx.phone: this person has an Envo extension (items with orPhone show for them). */
+export function canSee(item, session, ctx = {}) {
   const role = session?.user?.role
   if (!role || !STAFF.includes(role)) return false
   if (item.roles && !item.roles.includes(role)) return false
   if (role === 'SUPER_ADMIN') return true
+  if (item.orPhone && ctx.phone) return true
   if (Array.isArray(item.permission)) return item.permission.some(p => canDo(session, p))
   if (item.permission) return canDo(session, item.permission)
   return true
 }
 
 /** NAV filtered to what this session can open; empty groups are dropped. */
-export function visibleNav(session) {
+export function visibleNav(session, ctx = {}) {
   return NAV.flatMap(entry => {
-    if (!entry.items) return canSee(entry, session) ? [entry] : []
-    const items = entry.items.filter(i => canSee(i, session))
+    if (!entry.items) return canSee(entry, session, ctx) ? [entry] : []
+    const items = entry.items.filter(i => canSee(i, session, ctx))
     return items.length ? [{ ...entry, items }] : []
   })
 }

@@ -7,7 +7,7 @@ import { Setting } from '@/models'
 import { canDo } from '@/lib/rbac'
 
 // Credential blobs are only served (masked) by /api/settings/email and /api/settings/whatsapp.
-const SECRET_KEYS = ['email_accounts', 'whatsapp_accounts']
+const SECRET_KEYS = ['email_accounts', 'whatsapp_accounts', 'whatsapp_meta']
 // Keys owned by dedicated endpoints / the system — never writable here.
 const RESERVED_KEYS = [...SECRET_KEYS, 'gain_disabled', 'crm_config', 'finance_settings']
 

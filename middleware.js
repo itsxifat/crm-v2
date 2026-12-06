@@ -206,7 +206,8 @@ export default async function middleware(req) {
 
     // ── 3a. Public API routes (no auth, no redirect) ─────────────────────────
     // /api/pay/<token> — a customer's payment link (token-validated by the route).
-    const publicApiRoutes = ['/api/gain', '/api/auth/', '/api/account-recovery', '/api/freelancers/invite/', '/api/pay/', '/api/webhooks/']
+    // /api/doc/<token> — an invoice / quotation opened from a WhatsApp message (token-validated).
+    const publicApiRoutes = ['/api/gain', '/api/auth/', '/api/account-recovery', '/api/freelancers/invite/', '/api/pay/', '/api/doc/', '/api/webhooks/']
     // New-hire onboarding: GET/PATCH /api/onboarding/<token> and the upload
     // endpoint validate the onboarding token themselves. The HR-only list/create
     // (/api/onboarding) and /api/onboarding/<token>/approve are NOT public.
@@ -225,6 +226,12 @@ export default async function middleware(req) {
     // ── 3a''. Public payment page — a customer paying an invoice from a link.
     // Token-validated by its API; never redirect, even for signed-in users.
     if (pathname.startsWith('/pay/')) {
+      return addSecurityHeaders(NextResponse.next())
+    }
+
+    // ── 3a'''. Public document page — an invoice / quotation a client opens from a
+    // WhatsApp message. Token-validated by its API; never redirect.
+    if (pathname.startsWith('/doc/')) {
       return addSecurityHeaders(NextResponse.next())
     }
 

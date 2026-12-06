@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { z } from 'zod'
 import { originate } from '@/lib/telephony/envo'
 import { resolveTarget } from '@/lib/telephony/lookup'
+import { callBackNumber } from '@/lib/telephony/calllog'
 import { dialable } from '@/lib/telephony/numbers'
 import { phoneRoute, json, fail } from '@/lib/telephony/route'
 import { logActivity } from '@/lib/logActivity'
@@ -10,9 +11,9 @@ import { hit } from '@/lib/rateLimit'
 const bodySchema = z.object({
   to:     z.string().trim().max(40).optional(),
   target: z.object({
-    type:  z.enum(['client', 'lead']),
+    type:  z.enum(['client', 'lead', 'call']),
     id:    z.string().trim().min(1).max(64),
-    field: z.string().trim().min(1).max(32),
+    field: z.string().trim().min(1).max(32).optional(),
   }).strict().optional(),
 }).strict().refine(b => !!b.to !== !!b.target, 'Give either a number or a record to call')
 
@@ -31,7 +32,8 @@ export async function POST(request) {
     let to = parsed.data.to ? dialable(parsed.data.to) : null
     let display = to
     if (parsed.data.target) {
-      const found = await resolveTarget(session, parsed.data.target)
+      const t = parsed.data.target
+      const found = t.type === 'call' ? await callBackNumber(session, t.id, access.extension) : await resolveTarget(session, t)
       if (!found) return fail('There is no number to call there', 404)
       to = found.number
       display = found.display
@@ -42,7 +44,7 @@ export async function POST(request) {
     const t = parsed.data.target
     logActivity({
       userId: session.user.id, userRole: session.user.role, action: 'CALL',
-      entity: t ? (t.type === 'client' ? 'CLIENT' : 'LEAD') : 'PHONE', entityId: t?.id ?? null,
+      entity: t ? { client: 'CLIENT', lead: 'LEAD', call: 'CALL_LOG' }[t.type] : 'PHONE', entityId: t?.id ?? null,
       changes: JSON.stringify({ via: 'ring-my-phone', extension: access.extension, ...(t ? { field: t.field } : {}) }), request,
     })
     return json({ data: { ok: true, extension: access.extension, display } }, 202)

@@ -253,6 +253,10 @@ function PayContent() {
                   {!paying && <Lock className="size-4" />} Pay {money(payment.amount)}
                 </Button>
                 <p className="mt-2.5 text-center text-xs text-muted-foreground">bKash · Nagad · Rocket · Upay · Visa · Mastercard · Net banking</p>
+                {/* PayStation can add its fee on top at checkout; only the invoice amount is credited. */}
+                <p className="mt-1.5 text-center text-xs text-muted-foreground">
+                  The payment gateway may add a small processing fee at checkout. {invoice.number} is credited with {money(payment.amount)}.
+                </p>
               </>
             ) : (
               <p className="rounded-xl bg-gray-50 px-4 py-3 text-center text-sm text-muted-foreground">

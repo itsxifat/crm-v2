@@ -24,6 +24,7 @@ import ClientMembersPanel from '@/components/admin/clients/ClientMembersPanel'
 import CustomerCompaniesPanel from '@/components/admin/clients/CustomerCompaniesPanel'
 import ClientFilesCard from '@/components/admin/clients/ClientFilesCard'
 import CallButton from '@/components/telephony/CallButton'
+import CallLogList from '@/components/telephony/CallLogList'
 import { BIN_REGEX, normalizeBin } from '@/lib/tax/catalog'
 import { isVatQuotation } from '@/lib/quotation'
 
@@ -117,7 +118,7 @@ function TaxIdentityCard({ data, tdsLabel, onEdit }) {
   )
 }
 
-const TABS = ['Overview', 'People', 'Companies', 'Projects', 'Invoices', 'Proposals', 'Agreements', 'Documents', 'KYC']
+const TABS = ['Overview', 'Calls', 'People', 'Companies', 'Projects', 'Invoices', 'Proposals', 'Agreements', 'Documents', 'KYC']
 
 const KYC_STATUS_META = {
   NOT_SUBMITTED: { label: 'Not submitted',  variant: 'default' },
@@ -413,6 +414,13 @@ export default function ClientDetailPage() {
             <ClientFilesCard clientId={id} />
           </div>
         </div>
+      )}
+
+      {/* CALLS — every call with this client's numbers (Envo call log) */}
+      {tab === 'Calls' && (
+        <Card className="overflow-hidden">
+          <CallLogList where={{ clientId: id }} emptyText="No calls with this client yet." />
+        </Card>
       )}
 
       {/* PEOPLE — customers who can access THIS company */}

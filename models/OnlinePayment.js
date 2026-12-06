@@ -24,6 +24,9 @@ const OnlinePaymentSchema = new mongoose.Schema(
 
     amount:     { type: Number, required: true },   // what was asked
     amountPaid: { type: Number, default: null },    // what Enfinito Pay / encloud reported paid
+    // What the customer was charged in all, when PayStation added its fee on top of
+    // amountPaid (Enfinito Pay's payment.customer_paid). Only amountPaid is booked.
+    customerPaid: { type: Number, default: null },
     currency:   { type: String, default: 'BDT' },
 
     status: {

@@ -11,6 +11,7 @@ import { ChevronRight, ChevronsUpDown, LogOut, Settings2, X } from 'lucide-react
 import { cn, getRoleLabel } from '@/lib/utils'
 import { canDo } from '@/lib/rbac'
 import { ACCOUNT_NAV, canSee, isItemActive, visibleNav } from './nav'
+import { usePhone } from '@/components/telephony/PhoneProvider'
 
 const GROUPS_KEY = 'sidebar:groups'
 
@@ -212,7 +213,8 @@ function SidebarBody({ collapsed, isMobile, onClose }) {
   const pathname     = usePathname()
   const searchParams = useSearchParams()
   const { data: session, status } = useSession()
-  const nav = visibleNav(session)
+  const phone = usePhone()
+  const nav = visibleNav(session, { phone: !!phone })
 
   // Which groups are expanded: remembered per browser; the active one always opens.
   const [openGroups, setOpenGroups] = useState({})
