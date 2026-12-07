@@ -18,7 +18,10 @@ const ORIGINS = ['PROJECT', 'FREELANCER', 'AGENCY', 'VENDOR', 'SALARY', 'REIMBUR
 const STATUSES = ['PENDING', 'PAID', 'AUTHORIZED', 'REJECTED']
 
 // GET /api/expenses?status=PENDING&origin=&venture=&category=&subcategory=&accountId=
-//   &startDate=&endDate=&mine=&page=&limit=
+//   &startDate=&endDate=&dateBy=&mine=&page=&limit=
+// dateBy=paid: the date range is on the payment date (paidAt — the ledger date, as
+// on the bank statement) instead of the expense's own date, newest payment first;
+// unpaid expenses then never match a range.
 // Confirmers also get `payee` per row (tax profile: payeeType, PSR, BIN, VAT status,
 // default TDS section — never the TIN itself) for the payment form. Every row gets
 // `inputVat` ({ creditable, nonCreditReason, reasonLabel } — the credit the payment
@@ -43,6 +46,7 @@ export async function GET(request) {
     const accountId = searchParams.get('accountId')
     const startDate = searchParams.get('startDate')
     const endDate   = searchParams.get('endDate')
+    const byPaid    = searchParams.get('dateBy') === 'paid'
     const mine    = searchParams.get('mine') === 'true'
     const skip    = (page - 1) * limit
 
@@ -63,20 +67,21 @@ export async function GET(request) {
       if (!isValidObjectId(accountId)) return NextResponse.json({ error: 'Invalid account id' }, { status: 400 })
       filter.accountId = accountId
     }
-    // Date range on the expense `date`: Asia/Dhaka calendar days, end day inclusive
-    // (not the server's local timezone).
+    // Date range on the expense `date`, or with dateBy=paid on `paidAt`: Asia/Dhaka
+    // calendar days, end day inclusive (not the server's local timezone).
     if (startDate || endDate) {
-      filter.date = {}
+      const range = {}
       if (startDate) {
         const d = parseDhakaDay(startDate)
         if (!d) return NextResponse.json({ error: 'Invalid start date' }, { status: 400 })
-        filter.date.$gte = d.start
+        range.$gte = d.start
       }
       if (endDate) {
         const d = parseDhakaDay(endDate)
         if (!d) return NextResponse.json({ error: 'Invalid end date' }, { status: 400 })
-        filter.date.$lt = d.next
+        range.$lt = d.next
       }
+      filter[byPaid ? 'paidAt' : 'date'] = range
     }
     // Only payment-confirmers see the whole queue; everyone else sees only their own.
     const canConfirm = canDo(session, 'finance.payments.confirm')
@@ -84,7 +89,7 @@ export async function GET(request) {
 
     const [expenses, total] = await Promise.all([
       ProjectExpense.find(filter)
-        .sort({ createdAt: -1 })
+        .sort(byPaid ? { paidAt: -1, createdAt: -1 } : { createdAt: -1 })
         .skip(skip).limit(limit)
         .populate('submittedBy', 'name avatar email')
         .populate('reviewedBy', 'name')

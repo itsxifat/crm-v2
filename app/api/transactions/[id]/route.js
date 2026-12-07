@@ -435,8 +435,20 @@ export async function PUT(request, { params }) {
       await Transaction.updateMany({ _id: { $in: pairedRetagged.map(r => r._id) } }, { $set: { unit: unitTarget }, $unset: { unitSplits: 1 } })
     }
 
+    // An expense payment's row carries the day the money left: its expense's
+    // payment date (vouchers, the paid lists) moves with it.
+    let paidAtMoved = null
+    if (linkedExpense && changedKeys.includes('date')) {
+      const before = await ProjectExpense.findOneAndUpdate(
+        { _id: existing.reference, accountsTransactionId: existing._id },
+        { $set: { paidAt: update.date } },
+      ).select('paidAt').lean()
+      if (before) paidAtMoved = { from: before.paidAt ? new Date(before.paidAt).toISOString() : null, to: new Date(update.date).toISOString() }
+    }
+
     // Audit a before/after diff of the fields that actually changed.
     const diff = {}
+    if (paidAtMoved) diff.expensePaidAt = paidAtMoved
     for (const k of changedKeys) {
       if (k === 'date') {
         diff.date = { from: existing.date ? new Date(existing.date).toISOString() : null, to: new Date(update.date).toISOString() }

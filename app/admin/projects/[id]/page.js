@@ -1758,7 +1758,13 @@ export default function ProjectDetailPage() {
                         <p className="text-xs text-muted-foreground">≈ {fmtMoney(e.amountBDT, 'BDT')}</p>
                       )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(e.date)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                      {fmtDate(e.date)}
+                      {/* The ledger (and the bank) date it on the day it was paid. */}
+                      {e.paidAt && fmtDate(e.paidAt) !== fmtDate(e.date) && (
+                        <p className="text-xs">Paid {fmtDate(e.paidAt)}</p>
+                      )}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap">
                       <Badge variant={EXPENSE_STATUS_BADGE[e.status] ?? 'warning'} dot>{humanize(e.status)}</Badge>
                     </TableCell>

@@ -89,6 +89,28 @@ const fmtMonth = (key) => {
   return new Date(+y, +m - 1).toLocaleString('default', { month: 'short', year: '2-digit' })
 }
 
+// Payment request statuses whose money has left: listed and filtered by payment date.
+const PAID_STATUSES = ['PAID', 'AUTHORIZED']
+
+/**
+ * The dates of a payment request in the list. byPaid (Paid / Authorized tabs): the
+ * payment date — the ledger and bank statement date — with the expense's own date
+ * under it when that is another day; otherwise the expense date, with the payment
+ * date under it once paid on another day.
+ */
+function RequestDates({ expense, byPaid }) {
+  const own  = fmtDate(expense.date ?? expense.createdAt)
+  const paid = expense.paidAt ? fmtDate(expense.paidAt) : null
+  const main = byPaid ? (paid ?? own) : own
+  const sub  = byPaid ? (paid && own !== paid ? `Expense ${own}` : null) : (paid && paid !== own ? `Paid ${paid}` : null)
+  return (
+    <>
+      {main}
+      {sub && <span className="block text-[11px] text-muted-foreground/80">{sub}</span>}
+    </>
+  )
+}
+
 // ─── Status Dot Badge ─────────────────────────────────────────────────────────
 
 function StatusDot({ status }) {
@@ -3214,6 +3236,8 @@ function AccountsContent() {
       if (prSubcategory) params.set('subcategory', prSubcategory)
       if (prStart)       params.set('startDate', prStart)
       if (prEnd)         params.set('endDate', prEnd)
+      // Paid / Authorized: by the day the money left (the ledger and bank statement date).
+      if (PAID_STATUSES.includes(prStatus)) params.set('dateBy', 'paid')
       const res  = await fetch(`/api/expenses?${params}`)
       const json = await res.json()
       if (!res.ok) throw new Error(json.error)
@@ -3871,6 +3895,7 @@ function AccountsContent() {
       {activeTab === 'requests' && (() => {
         const canConfirm    = canDo(session, 'finance.payments.confirm')
         const showBatch     = prStatus === 'PAID' && canConfirm
+        const byPaid        = PAID_STATUSES.includes(prStatus)
         const subOptions    = expenseCategories.find(c => c.label === prCategory)?.subcategories ?? []
         const selectableIds = prList.filter(r => r.status === 'PAID').map(r => r.id ?? r._id)
         const allSelected   = selectableIds.length > 0 && selectableIds.every(id => prSelected.includes(id))
@@ -3904,11 +3929,11 @@ function AccountsContent() {
             />
             <div className="flex items-end gap-2">
               <div>
-                <label className={filterLabel}>From</label>
+                <label className={filterLabel}>{byPaid ? 'Paid from' : 'From'}</label>
                 <DatePicker value={prStart || null} onChange={v => setCustom('start', v)} />
               </div>
               <div>
-                <label className={filterLabel}>To</label>
+                <label className={filterLabel}>{byPaid ? 'Paid to' : 'To'}</label>
                 <DatePicker value={prEnd || null} onChange={v => setCustom('end', v)} />
               </div>
             </div>
@@ -3974,7 +3999,7 @@ function AccountsContent() {
                       <TableHead className="text-right">Amount</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Submitted by</TableHead>
-                      <TableHead>Date</TableHead>
+                      <TableHead>{byPaid ? 'Paid on' : 'Date'}</TableHead>
                       <TableHead><span className="sr-only">Actions</span></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -4010,7 +4035,9 @@ function AccountsContent() {
                         <TableCell className="whitespace-nowrap text-right font-medium text-gray-900 tabular-nums">{formatCurrency(pr.amount, pr.currency)}</TableCell>
                         <TableCell><StatusDot status={pr.status} /></TableCell>
                         <TableCell className="text-[13px] text-muted-foreground">{pr.submittedBy?.name ?? (pr.origin === 'SALARY' ? 'System' : '—')}</TableCell>
-                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">{fmtDate(pr.date ?? pr.createdAt)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
+                          <RequestDates expense={pr} byPaid={byPaid} />
+                        </TableCell>
                         <TableCell className="py-2">
                           <div className="flex items-center justify-end gap-1.5">
                             {pr.status === 'PENDING' && (

@@ -22,6 +22,10 @@ const fmtDate = (d) =>
 
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100
 
+// The day a row stands for: the payment date once paid, else the expense's own date.
+const rowDate = (e) => e.paidAt ?? e.date
+const rowDay  = (e) => new Date(rowDate(e)).getTime()
+
 // Currency amount, matching the client invoice's ৳-in-serif treatment for BDT.
 function money(amount, currency = 'BDT') {
   const n = (Number(amount) || 0).toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -70,9 +74,8 @@ export async function GET(request) {
     if (ids.length > MAX_IDS) return NextResponse.json({ error: `Select at most ${MAX_IDS} expenses` }, { status: 422 })
     if (!ids.every(isValidObjectId)) return NextResponse.json({ error: 'Invalid expense id' }, { status: 400 })
 
-    const [rows, company, appCfg] = await Promise.all([
+    const [found, company, appCfg] = await Promise.all([
       ProjectExpense.find({ _id: { $in: ids } })
-        .sort({ date: 1, createdAt: 1 })
         .populate({ path: 'freelancerId',     select: 'userId', populate: { path: 'userId', select: 'name' } })
         .populate({ path: 'agencyId',         select: 'userId agencyInfo.agencyName', populate: { path: 'userId', select: 'name' } })
         .populate({ path: 'vendorId',         select: 'company' })
@@ -82,7 +85,11 @@ export async function GET(request) {
       getCompanyProfile(),
       getConfig(),
     ])
-    if (rows.length === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if (found.length === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    // In the order the money left (a paid expense counts on its payment date, as on
+    // the bank statement; an unpaid one on its own date).
+    const rows = found.sort((a, b) =>
+      (rowDay(a) - rowDay(b)) || (new Date(a.date) - new Date(b.date)) || (new Date(a.createdAt) - new Date(b.createdAt)))
 
     const co = {
       name:    company.name || 'Enfinito Bangladesh',
@@ -129,8 +136,19 @@ export async function GET(request) {
     for (const k of Object.keys(totals)) totals[k] = round2(totals[k])
     const anyTax = totals.vat > 0 || totals.vds > 0 || totals.tds > 0
 
-    const dayLabels  = [...new Set(list.map(e => fmtDate(e.date)))]
+    // Dated by payment, like the ledger and the bank statement (unpaid rows by their own date).
+    const allPaid    = list.every(e => e.paidAt)
+    const dayLabels  = [...new Set(list.map(e => fmtDate(rowDate(e))))]
     const period     = dayLabels.length === 1 ? dayLabels[0] : `${dayLabels[0]} – ${dayLabels[dayLabels.length - 1]}`
+    const periodLabel = allPaid ? 'Paid' : 'Period'
+    // A paid row whose expense is dated on another day also shows that date.
+    const rowDateCell = (e) => {
+      const main = fmtDate(rowDate(e))
+      const own  = e.paidAt ? fmtDate(e.date) : null
+      return own && own !== main
+        ? `${main}<div style="font-size:10px;font-weight:400;color:#94a3b8;margin-top:2px;">Expense ${own}</div>`
+        : main
+    }
     const categories = [...new Set(list.map(e => e.category || '—'))]
     const catLabel   = escapeHtml(categories.length === 1 ? categories[0] : 'Multiple categories')
     const title      = escapeHtml(categories.length === 1 ? categories[0] : 'Combined Expenses')
@@ -207,7 +225,7 @@ ${authorizedPages(`
           <strong style="font-size:11px;color:#475569;min-width:100px;text-align:left;">${fmtDate(new Date())}</strong>
         </div>
         <div style="display:flex;gap:6px;align-items:baseline;">
-          <span style="font-size:11px;color:#94a3b8;min-width:44px;text-align:right;">Period</span>
+          <span style="font-size:11px;color:#94a3b8;min-width:44px;text-align:right;">${periodLabel}</span>
           <strong style="font-size:11px;color:#475569;min-width:100px;text-align:left;">${period}</strong>
         </div>
       </div>
@@ -224,7 +242,7 @@ ${authorizedPages(`
     <p style="margin:0 0 2px;font-size:13px;font-weight:700;color:#0f172a;">${catLabel}
       <span style="font-size:11px;font-weight:400;color:#94a3b8;margin-left:6px;">(Ref: ${batchRef})</span>
     </p>
-    <p style="margin:0;font-size:11px;color:#64748b;">${list.length} expense${list.length > 1 ? 's' : ''} · ${period}</p>
+    <p style="margin:0;font-size:11px;color:#64748b;">${list.length} expense${list.length > 1 ? 's' : ''} · ${allPaid ? `paid ${period}` : period}</p>
     ${hasPayment ? `<p style="margin:6px 0 0;font-size:11px;color:#475569;">${[
       accountLabel ? `Paid from <strong style="color:#0f172a;">${escapeHtml(accountLabel)}</strong>` : null,
       methodLabel ? `via <strong style="color:#0f172a;">${escapeHtml(methodLabel)}</strong>` : null,
@@ -237,7 +255,7 @@ ${authorizedPages(`
     <thead>
       <tr>
         <th style="${TH}text-align:left;padding-left:0;white-space:nowrap;">Expense ID</th>
-        <th style="${TH}text-align:left;white-space:nowrap;">Date</th>
+        <th style="${TH}text-align:left;white-space:nowrap;">${allPaid ? 'Paid on' : 'Date'}</th>
         <th style="${TH}text-align:left;">Description</th>
         <th style="${TH}text-align:left;">Paid To</th>
         <th style="${TH}text-align:right;padding-right:0;white-space:nowrap;">Amount</th>
@@ -247,7 +265,7 @@ ${authorizedPages(`
       ${list.map(e => `
       <tr>
         <td style="${TD}padding-left:0;font-size:12px;font-weight:600;color:#0f172a;white-space:nowrap;">${escapeHtml(e.expenseId ?? '—')}</td>
-        <td style="${TD}font-size:12px;font-weight:500;color:#334155;white-space:nowrap;">${fmtDate(e.date)}</td>
+        <td style="${TD}font-size:12px;font-weight:500;color:#334155;white-space:nowrap;">${rowDateCell(e)}</td>
         <td style="${TD}">
           ${e.category ? `<p style="margin:0 0 2px;font-size:10px;font-weight:500;color:#94a3b8;line-height:1.3;text-transform:uppercase;letter-spacing:0.06em;">${escapeHtml(e.category)}${e.subcategory ? ` / ${escapeHtml(e.subcategory)}` : ''}</p>` : ''}
           <p style="margin:0;font-size:13px;font-weight:600;color:#0f172a;line-height:1.4;">${escapeHtml(e.title)}</p>
