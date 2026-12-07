@@ -765,7 +765,8 @@ function defaultMethodFor(account) {
 /**
  * Validate the payment part of a receive / settle request.
  * PAY_NOW needs finance.payments.confirm, an ACTIVE BDT money account, a payment
- * date inside open books and a reference or proof (same rule as Accounts).
+ * date (chosen — never assumed to be today) inside open books and a reference or
+ * proof (same rule as Accounts).
  */
 export async function preparePayment(input, { session }) {
   const mode = input.mode
@@ -782,7 +783,8 @@ export async function preparePayment(input, { session }) {
   if ((account.currency ?? 'BDT') !== 'BDT') throw httpError(422, `${account.name} is a ${account.currency} account — pay BDT bills from a BDT account`)
 
   const today = todayKey()
-  const paidKey = input.paidAt ?? today
+  if (!input.paidAt) throw httpError(422, 'Choose the date the payment was made')
+  const paidKey = input.paidAt
   if (paidKey > today) throw httpError(422, 'Payment date cannot be in the future')
   const locked = await assertBooksOpen(paidKey)
   if (locked) throw httpError(409, locked)

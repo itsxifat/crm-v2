@@ -84,7 +84,8 @@ export async function GET(_, { params }) {
 
 // PATCH /api/expenses/:id — pay | authorize | reject | reverse (finance.payments.confirm)
 //
-// pay body: { action:'pay', paymentMethod, accountId, channel, paidAt:'YYYY-MM-DD',
+// pay body: { action:'pay', paymentMethod, accountId, channel, paidAt:'YYYY-MM-DD' (required —
+//   the day the money left the account, never assumed to be today),
 //   paymentTxnId | paymentProofUrl (one required), cheque:{no,date,bank}, currency, amountBDT,
 //   note, accountManager, tax:{ vatAmount, vatRate, vatCreditable, treatment, supplierBin,
 //   supplierVatType, mushakNo, mushakDate, vatServiceCode, vdsRate, vdsAmount, tdsSection,
@@ -120,6 +121,9 @@ export async function PATCH(request, { params }) {
     // date, method, txn id / proof, tax withheld), create the ledger entry and the
     // tax entries, and make the paid invoice printable.
     if (action === 'pay') {
+      if (!body.paidAt) {
+        return NextResponse.json({ error: 'Choose the date the payment was made', field: 'paidAt' }, { status: 422 })
+      }
       const result = await payExpenseNow(params.id, body, session, { requireProof: true, request })
       // A purchase bill's payment request paid here: the bill shows PAID at once.
       await markPurchaseBillPaid(result.expense)

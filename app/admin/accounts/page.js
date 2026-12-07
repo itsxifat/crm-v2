@@ -33,6 +33,7 @@ import ActionMenu from '@/components/ui/ActionMenu'
 import { cn } from '@/lib/utils'
 import MoneyAccountSelect, { useMoneyAccounts, invalidateMoneyAccounts, moneyAccountLabel, accountRequiredOn } from '@/components/finance/MoneyAccountSelect'
 import ReverseClientPaymentModal from '@/components/finance/ReverseClientPaymentModal'
+import PaidOnField from '@/components/finance/PaidOnField'
 import UnitSelect from '@/components/finance/UnitSelect'
 import UnitSplitField, { splitPayload, splitProblem } from '@/components/finance/UnitSplitField'
 import { COMPANY_UNIT, UNASSIGNED, ventureUnit, unitOptions, unitLabel, unitSharesLabel, projectVentureIds, ventureLabelOf } from '@/lib/units'
@@ -1450,7 +1451,9 @@ function PaymentModal({ expense: given, onClose, onDone, onUnitChanged }) {
   const [account,       setAccount]       = useState(null)
   const [channel,       setChannel]       = useState('')
   const [channelTouched, setChannelTouched] = useState(false)
-  const [paidAt,        setPaidAt]        = useState(() => dhakaDayKey())
+  // The day the money actually left the account (as on the bank statement) — chosen by
+  // the payer every time, never assumed to be the day the payment is entered.
+  const [paidAt,        setPaidAt]        = useState('')
   const [saving,        setSaving]        = useState(false)
   const isForeign    = (expense.currency ?? 'BDT') !== 'BDT'
   const hadStoredTax = !!expense.tax
@@ -1492,6 +1495,8 @@ function PaymentModal({ expense: given, onClose, onDone, onUnitChanged }) {
   const overdraft = !!accountObj && accountObj.allowNegative === false && available !== null && cashOut > available + 0.005
 
   const problems = []
+  if (!paidAt)                                     problems.push('Choose the date the payment was made')
+  else if (paidAt > today)                         problems.push('The payment date cannot be in the future')
   if (!paymentMethod)                              problems.push('Select the payment method')
   if (accountRequired && !accountId)               problems.push('Select the account the money was paid from')
   if (accountObj?.openingDate && paidAt && paidAt < accountObj.openingDate) {
@@ -1499,8 +1504,6 @@ function PaymentModal({ expense: given, onClose, onDone, onUnitChanged }) {
   }
   if (!proofUrl && !txnId.trim())                  problems.push('Enter a transaction ID or upload payment proof')
   if (isForeign && !(Number(amtBDT) > 0))          problems.push('Enter the BDT-equivalent for this foreign-currency expense')
-  if (!paidAt)                                     problems.push('Pick the payment date')
-  else if (paidAt > today)                         problems.push('The payment date cannot be in the future')
   problems.push(...built.errors)
   const canPay = problems.length === 0
 
@@ -1605,7 +1608,10 @@ function PaymentModal({ expense: given, onClose, onDone, onUnitChanged }) {
               }} />
           )}
 
-          {/* Payment: method, account, channel, date, transaction id */}
+          {/* Paid on — first, and never pre-filled: the ledger and the statement use this day. */}
+          <PaidOnField value={paidAt} onChange={setPaidAt} dated={expense.date} datedLabel="expense" />
+
+          {/* Payment: method, account, channel, transaction id */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <Label required>Payment method</Label>
@@ -1647,10 +1653,6 @@ function PaymentModal({ expense: given, onClose, onDone, onUnitChanged }) {
               </p>
             </div>
             <div>
-              <Label required>Payment date</Label>
-              <DatePicker value={paidAt || null} onChange={v => setPaidAt(v ?? '')} clearable={false} />
-            </div>
-            <div className="sm:col-span-2">
               <Label required={!proofUrl}>Transaction ID</Label>
               <Input value={txnId} onChange={e => setTxnId(e.target.value)} placeholder="Bank / bKash ref, cheque no." />
             </div>

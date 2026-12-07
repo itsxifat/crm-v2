@@ -9,6 +9,7 @@ import Modal, { ModalFooter } from '@/components/ui/Modal'
 import Button from '@/components/ui/Button'
 import { Field, Input, Label, NativeSelect } from '@/components/ui/Input'
 import DatePicker from '@/components/ui/DatePicker'
+import PaidOnField from '@/components/finance/PaidOnField'
 import FileUpload from '@/components/ui/FileUpload'
 import MoneyAccountSelect, { invalidateMoneyAccounts } from '@/components/finance/MoneyAccountSelect'
 import { usePermission } from '@/components/auth/Can'
@@ -62,7 +63,8 @@ export default function ReceiveDialog({ open, onOpenChange, bill, mode = 'receiv
   const [paymentMethod, setPaymentMethod] = useState('')
   const [channel, setChannel] = useState('')
   const [channelTouched, setChannelTouched] = useState(false)
-  const [paidAt, setPaidAt] = useState(today)
+  // Chosen every time (never assumed to be today): the ledger and statements use it.
+  const [paidAt, setPaidAt] = useState('')
   const [reference, setReference] = useState('')
   const [proofUrl, setProofUrl] = useState('')
   const [note, setNote] = useState('')
@@ -78,7 +80,7 @@ export default function ReceiveDialog({ open, onOpenChange, bill, mode = 'receiv
     setPaymentMethod('')
     setChannel('')
     setChannelTouched(false)
-    setPaidAt(today)
+    setPaidAt('')
     setReference('')
     setProofUrl('')
     setNote('')
@@ -147,10 +149,11 @@ export default function ReceiveDialog({ open, onOpenChange, bill, mode = 'receiv
       : 'Withheld VDS / TDS must be recorded for deposit, the return and certificates — pay now, send to Accounts, or clear the withholding on the draft.')
   }
 
-  const payReady = payMode !== 'PAY_NOW' || (accountId && (reference.trim() || proofUrl))
+  const payReady = payMode !== 'PAY_NOW' || (paidAt && accountId && (reference.trim() || proofUrl))
 
   async function submit() {
     if (blockers.length) return
+    if (payMode === 'PAY_NOW' && !paidAt) { setError('Choose the date the payment was made'); return }
     if (payMode === 'PAY_NOW' && !accountId) { setError('Select the money account to pay from'); return }
     if (payMode === 'PAY_NOW' && !reference.trim() && !proofUrl) { setError('Enter the payment reference or upload proof'); return }
     setSubmitting(true)
@@ -260,6 +263,7 @@ export default function ReceiveDialog({ open, onOpenChange, bill, mode = 'receiv
 
         {payMode === 'PAY_NOW' && (
           <div className="grid grid-cols-1 gap-4 rounded-lg border border-gray-200/80 p-4 sm:grid-cols-2">
+            <PaidOnField value={paidAt} onChange={setPaidAt} dated={bill?.billDate ?? null} datedLabel="bill" framed={false} className="sm:col-span-2" />
             <Field label="Payment method">
               <NativeSelect value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}>
                 <option value="">From the account</option>
@@ -285,9 +289,6 @@ export default function ReceiveDialog({ open, onOpenChange, bill, mode = 'receiv
                 {banking ? 'Banking channel for tax' : 'Not a banking channel (cash / open cheque)'}
               </p>
             </div>
-            <Field label="Paid on">
-              <DatePicker value={paidAt} onChange={v => setPaidAt(v || today)} clearable={false} />
-            </Field>
             <Field label="Reference">
               <Input value={reference} onChange={e => setReference(e.target.value)} placeholder="Txn ID, cheque or memo no." maxLength={120} />
             </Field>
