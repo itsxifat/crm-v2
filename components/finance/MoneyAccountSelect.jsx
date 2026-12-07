@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cn, formatCurrency } from '@/lib/utils'
 import { formatMoney } from '@/lib/currencies'
 import { accountTypeLabel } from '@/lib/finance/constants'
+import { roundingSettings } from '@/lib/finance/rounding'
 import { selectClass } from '@/components/ui/Input'
 
 // ── Module-level cache shared by every picker on the page (30s TTL) ──────────
@@ -11,6 +12,7 @@ const CACHE_TTL_MS = 30 * 1000
 const EMPTY = []
 let _accounts  = null
 let _goLiveDate = null
+let _rounding  = null   // whole-taka rule for payment forms (lib/finance/rounding.js)
 let _error     = null
 let _fetchedAt = 0
 let _promise   = null
@@ -33,11 +35,12 @@ function loadAccounts(force = false) {
     .then(async (res) => {
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json.error || 'Failed to load money accounts')
-      return { list: Array.isArray(json.data) ? json.data : [], goLiveDate: json.meta?.goLiveDate ?? null }
+      return { list: Array.isArray(json.data) ? json.data : [], goLiveDate: json.meta?.goLiveDate ?? null, rounding: json.meta?.rounding ?? null }
     })
-    .then(({ list, goLiveDate }) => {
+    .then(({ list, goLiveDate, rounding }) => {
       _accounts = list
       _goLiveDate = goLiveDate
+      _rounding = rounding
       _error = null
       _fetchedAt = Date.now()
       return list
@@ -103,7 +106,7 @@ export function useMoneyAccounts() {
     return loadAccounts(true)
   }, [])
 
-  return { accounts: _accounts ?? EMPTY, goLiveDate: _goLiveDate, loading, reload, error: _error }
+  return { accounts: _accounts ?? EMPTY, goLiveDate: _goLiveDate, rounding: roundingSettings(_rounding), loading, reload, error: _error }
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────────

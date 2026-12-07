@@ -11,7 +11,8 @@ import { Field, Input, Label, NativeSelect } from '@/components/ui/Input'
 import DatePicker from '@/components/ui/DatePicker'
 import PaidOnField from '@/components/finance/PaidOnField'
 import FileUpload from '@/components/ui/FileUpload'
-import MoneyAccountSelect, { invalidateMoneyAccounts } from '@/components/finance/MoneyAccountSelect'
+import MoneyAccountSelect, { invalidateMoneyAccounts, useMoneyAccounts } from '@/components/finance/MoneyAccountSelect'
+import RoundingChoice, { paymentRoundingFigures } from '@/components/finance/RoundingChoice'
 import { usePermission } from '@/components/auth/Can'
 import { useConfig } from '@/lib/useConfig'
 import { cn } from '@/lib/utils'
@@ -65,6 +66,7 @@ export default function ReceiveDialog({ open, onOpenChange, bill, mode = 'receiv
   const [channelTouched, setChannelTouched] = useState(false)
   // Chosen every time (never assumed to be today): the ledger and statements use it.
   const [paidAt, setPaidAt] = useState('')
+  const [roundChoice, setRoundChoice] = useState(null)   // null ⇒ the finance setting
   const [reference, setReference] = useState('')
   const [proofUrl, setProofUrl] = useState('')
   const [note, setNote] = useState('')
@@ -81,6 +83,7 @@ export default function ReceiveDialog({ open, onOpenChange, bill, mode = 'receiv
     setChannel('')
     setChannelTouched(false)
     setPaidAt('')
+    setRoundChoice(null)
     setReference('')
     setProofUrl('')
     setNote('')
@@ -104,7 +107,11 @@ export default function ReceiveDialog({ open, onOpenChange, bill, mode = 'receiv
     return { assets, assigned, stock, expense, missingSerials }
   }, [lines])
 
-  const net = num(bill?.netPayable)
+  const billNet = num(bill?.netPayable)
+  // Whole taka (lib/finance/rounding.js): the finance setting, unless the payer says otherwise.
+  const { rounding: roundRule } = useMoneyAccounts()
+  const rf = paymentRoundingFigures(billNet, roundRule, roundChoice)
+  const net = payMode === 'PAY_NOW' ? rf.pay : billNet
   const total = num(bill?.total)
   const banking = payMode === 'PAY_NOW' ? isBankingChannel({ channel: channel || null, account }) : true
 
@@ -164,6 +171,7 @@ export default function ReceiveDialog({ open, onOpenChange, bill, mode = 'receiv
         paymentMethod: paymentMethod || null,
         ...(payMode === 'PAY_NOW' ? {
           accountId, channel: channel || null, paidAt, reference: reference.trim() || null, proofUrl: proofUrl || null, note: note.trim() || null,
+          round: rf.on,
         } : { note: note.trim() || null }),
       }
       const url = isSettle ? `/api/inventory/purchases/${bill.id}/payment` : `/api/inventory/purchases/${bill.id}/receive`
@@ -295,6 +303,9 @@ export default function ReceiveDialog({ open, onOpenChange, bill, mode = 'receiv
             <div>
               <FileUpload value={proofUrl} onUploaded={setProofUrl} label="Payment proof (if no reference)" bucket="receipts" />
             </div>
+            {rf.hasPoisha && (
+              <RoundingChoice className="sm:col-span-2" on={rf.on} onChange={setRoundChoice} net={billNet} rounding={rf.rounding} pay={rf.pay} />
+            )}
           </div>
         )}
 

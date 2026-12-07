@@ -23,6 +23,7 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import IntegrationsSettings from '@/components/admin/integrations/IntegrationsSettings'
 import TelephonySettings from '@/components/admin/telephony/TelephonySettings'
 import WhatsAppSettings from '@/components/admin/whatsapp/WhatsAppSettings'
+import RoundingSettings from '@/components/finance/RoundingSettings'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -586,7 +587,7 @@ const SECTION_GROUPS = [
     label: 'Finance',
     items: [
       { id: 'payment', label: 'Categories & payments', icon: CreditCard,
-        description: 'Income and expense categories for transactions, and the ways of paying offered in every payment form.' },
+        description: 'Income and expense categories for transactions, the ways of paying offered in every payment form, and rounding payments to whole taka.' },
     ],
   },
   {
@@ -1666,6 +1667,8 @@ function ConfigContent() {
             </Card>
           )}
 
+          {/* Rounding to whole taka (finance setting, saves at once) */}
+          <RoundingSettings />
         </div>
       )}
 

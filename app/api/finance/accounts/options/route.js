@@ -7,6 +7,7 @@ import { MoneyAccount } from '@/models'
 import { canDoAny } from '@/lib/rbac'
 import { getAccountBalances, MONEY_ACCOUNT_TYPE_VALUES } from '@/lib/finance/ledger'
 import { getFinanceSettings } from '@/lib/finance/settings'
+import { roundingSettings } from '@/lib/finance/rounding'
 import { dhakaDayKey } from '@/lib/dhakaTime'
 
 // Anyone who records, confirms or pays money needs the account picker.
@@ -30,7 +31,8 @@ const typeOrder = (type) => {
 // GET /api/finance/accounts/options — ACTIVE money accounts with live balances
 // for <MoneyAccountSelect>. No full account numbers are returned (last4 only).
 // meta.goLiveDate ('YYYY-MM-DD' | null) lets forms ask for an account only on
-// dates where the server requires one (requireAccountIfLive).
+// dates where the server requires one (requireAccountIfLive); meta.rounding is the
+// whole-taka rule payment forms start from (lib/finance/rounding.js).
 export async function GET() {
   try {
     const session = await getServerSession(authOptions)
@@ -78,7 +80,7 @@ export async function GET() {
       }
     })
 
-    return NextResponse.json({ data, meta: { goLiveDate: settings.goLiveDate ?? null } })
+    return NextResponse.json({ data, meta: { goLiveDate: settings.goLiveDate ?? null, rounding: roundingSettings(settings.rounding) } })
   } catch (err) {
     console.error('[GET /api/finance/accounts/options]', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

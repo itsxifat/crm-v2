@@ -32,6 +32,7 @@ import LoadingSpinner, { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Table, TableHeader, TableBody, TableFooter, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { cn } from '@/lib/utils'
 import MoneyAccountSelect, { useMoneyAccounts, invalidateMoneyAccounts, accountRequiredOn } from '@/components/finance/MoneyAccountSelect'
+import { receiptRounding, roundingText } from '@/lib/finance/rounding'
 import WithholdingFields, { emptyWithholding, invoiceAllowsVds } from '@/components/tax/WithholdingFields'
 import { PAYMENT_CHANNELS, channelFromPaymentMethod } from '@/lib/finance/constants'
 import { round2 } from '@/lib/tax/catalog'
@@ -554,7 +555,7 @@ function PaymentModal({ projectId, project, onClose, onSaved }) {
   // Confirmers (finance.payments.confirm) book the payment immediately: they pick
   // the money account and record any VDS / TDS the client withheld.
   const canConfirm = canDo(session, 'finance.payments.confirm')
-  const { accounts: moneyAccounts, goLiveDate } = useMoneyAccounts()
+  const { accounts: moneyAccounts, goLiveDate, rounding: roundRule } = useMoneyAccounts()
   const [accountId,      setAccountId]      = useState(null)
   const [account,        setAccount]        = useState(null)
   const [channel,        setChannel]        = useState('')
@@ -615,7 +616,12 @@ function PaymentModal({ projectId, project, onClose, onSaved }) {
   const tds        = canWithhold ? Math.max(0, numOr0(withholding.tdsAmount)) : 0
   const withheld   = round2(vds + tds)
   const settledAmt = round2(enteredAmt + withheld)
-  const amountExceedsBalance = outstanding !== null && outstanding > 0.01 && settledAmt > outstanding + 0.01
+  // Whole taka (lib/finance/rounding.js): on a BDT invoice, a receipt within a taka of
+  // the balance settles it — the poisha short or over are booked as rounding.
+  const receiptRound = invoice && !isForeign && outstanding !== null && enteredAmt > 0
+    ? receiptRounding(outstanding, settledAmt, { enabled: roundRule.receipts })
+    : 0
+  const amountExceedsBalance = outstanding !== null && outstanding > 0.01 && settledAmt > outstanding + 0.01 && !(receiptRound > 0)
 
   // WithholdingFields base = value excl. VAT of the part being settled.
   const invTotal = Number(invoice?.total ?? 0)
@@ -733,6 +739,7 @@ function PaymentModal({ projectId, project, onClose, onSaved }) {
           label={canWithhold ? 'Cash received (৳)' : `Amount (${isForeign ? payCurrency : '৳'})`}
           required={!canWithhold}
           error={amountExceedsBalance ? `${withheld > 0 ? 'Cash + VDS + TDS exceeds' : 'Exceeds'} outstanding balance of ${money(outstanding)}` : undefined}
+          hint={receiptRound ? `Settles the invoice in full — ${roundingText(receiptRound)} rounding (${receiptRound > 0 ? 'poisha over the balance' : 'poisha short, written off'}).` : undefined}
         >
           <Input type="number" step="0.01" min="0" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} onKeyDown={e => { if (e.key === '-' || e.key === 'e') e.preventDefault() }} placeholder="0.00" invalid={amountExceedsBalance} />
         </Field>

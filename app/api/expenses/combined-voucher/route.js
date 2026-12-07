@@ -131,10 +131,13 @@ export async function GET(request) {
       t.vds   += f.vdsBDT
       t.tds   += f.tdsBDT
       t.net   += f.netBDT
+      t.rounding += f.roundingBDT
       return t
-    }, { gross: 0, vat: 0, vds: 0, tds: 0, net: 0 })
+    }, { gross: 0, vat: 0, vds: 0, tds: 0, net: 0, rounding: 0 })
     for (const k of Object.keys(totals)) totals[k] = round2(totals[k])
     const anyTax = totals.vat > 0 || totals.vds > 0 || totals.tds > 0
+    // Whole-taka rounding of the payments (lib/finance/rounding.js): what was paid is the net.
+    const anyRounding = Math.abs(totals.rounding) >= 0.005
 
     // Dated by payment, like the ledger and the bank statement (unpaid rows by their own date).
     const allPaid    = list.every(e => e.paidAt)
@@ -311,9 +314,13 @@ ${authorizedPages(`
         <span style="font-size:12px;color:#64748b;">Less: TDS deducted</span>
         <span style="font-size:12px;color:#b45309;font-weight:500;white-space:nowrap;">−${money(totals.tds, 'BDT')}</span>
       </div>` : ''}` : ''}
+      ${anyRounding ? `<div style="${ROW}">
+        <span style="font-size:12px;color:#64748b;">${anyTax ? '' : `Bills ${money(totals.gross, 'BDT')} · `}Rounding to whole taka</span>
+        <span style="font-size:12px;color:#334155;font-weight:500;white-space:nowrap;">${totals.rounding < 0 ? '−' : '+'}${money(Math.abs(totals.rounding), 'BDT')}</span>
+      </div>` : ''}
       <div style="display:flex;justify-content:space-between;padding:9px 16px;margin-top:3px;margin-left:-16px;margin-right:-16px;border-radius:8px;background:#f8fafc;">
-        <span style="font-size:14px;font-weight:800;color:#0f172a;">${anyTax ? 'Net paid (BDT)' : 'Total (BDT)'}</span>
-        <span style="font-size:14px;font-weight:800;color:#0f172a;white-space:nowrap;">${money(anyTax ? totals.net : totals.gross, 'BDT')}</span>
+        <span style="font-size:14px;font-weight:800;color:#0f172a;">${anyTax || anyRounding ? 'Net paid (BDT)' : 'Total (BDT)'}</span>
+        <span style="font-size:14px;font-weight:800;color:#0f172a;white-space:nowrap;">${money(anyTax || anyRounding ? totals.net : totals.gross, 'BDT')}</span>
       </div>
     </div>
   </div>

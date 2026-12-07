@@ -15,6 +15,7 @@ import { dhakaDayKey } from '@/lib/dhakaTime'
 import {
   PAYABLE_INVOICE_STATUSES, WITHHOLDING_PAYMENT_METHOD, pendingPaymentTotal, pendingVdsTotal,
   readWithholding, withheldTotal, invoiceOutstanding, invoiceLabel,
+  fitsOutstanding, receiptRoundingEnabled,
   assertWithholdingAllowed, loadPostingAccount, preflightPosting, parseBusinessDate,
   settleInvoicePayment, settlementSummary, settlementDescription, httpErrorPayload, round2,
 } from '@/lib/paymentLedger'
@@ -188,7 +189,9 @@ export async function POST(request, { params }) {
     if (linkedInvoice) {
       const pending     = await pendingPaymentTotal({ invoiceId })
       const outstanding = Math.max(0, invoiceOutstanding(linkedInvoice) - pending)
-      if (settled > outstanding + 0.01) {
+      // Poisha over the balance are rounded off when it is booked (BDT invoices).
+      const rounding = currency === 'BDT' && (linkedInvoice.currency ?? 'BDT') === 'BDT' && await receiptRoundingEnabled()
+      if (!fitsOutstanding(settled, outstanding, { rounding })) {
         return NextResponse.json(
           { error: `Amount${withheld > 0 ? ' plus tax withheld' : ''} exceeds outstanding invoice balance of ${currency} ${outstanding.toFixed(2)}${pending > 0 ? ' (after pending payment requests)' : ''}` },
           { status: 422 }

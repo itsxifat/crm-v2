@@ -54,6 +54,9 @@ const ProjectExpenseSchema = new mongoose.Schema(
     amount:      { type: Number, required: true },        // amount in `currency`
     currency:    { type: String, default: 'BDT' },
     amountBDT:   { type: Number, default: null },         // BDT-equivalent; == amount for BDT
+    // Whole-taka rounding of the payment (lib/finance/rounding.js), in the expense
+    // currency: cash paid − net payable (268.22 paid as 268 ⇒ −0.22). null = none.
+    rounding:    { type: Number, default: null },
     category:    { type: String, required: true },
     subcategory: { type: String, default: null },
     date:        { type: Date,   required: true },

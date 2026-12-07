@@ -17,6 +17,7 @@ import { readUnitParam, unitFilter, invoiceUnits } from '@/app/api/accounts/_lib
 import {
   PAYABLE_INVOICE_STATUSES, invoiceLabel, loadPostingAccount, preflightPosting, parseBusinessDate,
   settleInvoicePayment, httpErrorPayload, invoiceOutstanding, pendingPaymentTotal, round2,
+  fitsOutstanding, receiptRoundingEnabled,
 } from '@/lib/paymentLedger'
 import { z } from 'zod'
 
@@ -289,7 +290,9 @@ export async function POST(request) {
         // pending payment requests is already claimed against the invoice.
         const pending = await pendingPaymentTotal({ invoiceId: invoice._id })
         const outstanding = Math.max(0, round2(invoiceOutstanding(invoice) - pending))
-        if (invoiceCredit > outstanding + 0.01)
+        // Poisha over the balance are rounded off when it is booked (BDT invoice and cash).
+        const rounding = (invoice.currency || BASE_CURRENCY) === BASE_CURRENCY && clean.currency === BASE_CURRENCY && await receiptRoundingEnabled()
+        if (!fitsOutstanding(invoiceCredit, outstanding, { rounding }))
           return NextResponse.json({
             error: `Amount exceeds ${invoiceLabel(invoice)}'s outstanding balance of ${invoice.currency || BASE_CURRENCY} ${outstanding.toFixed(2)}${pending > 0 ? ' (after pending payment requests)' : ''} — record any excess as a separate income entry without the invoice`,
             field: 'amount',

@@ -218,6 +218,7 @@ const paymentInputSchema = z.object({
   channel:       optText(30, 'Channel'),
   paidAt:        optDay('Payment date'),
   reference:     optText(120, 'Payment reference'),
+  round:         optBool,                 // whole-taka rounding (null ⇒ the finance setting)
   proofUrl:      z.preprocess(
     v => (blank(v) ? null : String(v).trim()),
     z.string().regex(UPLOAD_URL_RE, 'Upload the payment proof with the upload button').nullable(),
@@ -806,6 +807,7 @@ export async function preparePayment(input, { session }) {
     reference: input.reference ?? null,
     proofUrl: input.proofUrl ?? null,
     note: input.note ?? null,
+    round: typeof input.round === 'boolean' ? input.round : null,
   }
 }
 
@@ -960,6 +962,7 @@ async function payBillExpense(expenseId, prepared, session, request) {
     channel: prepared.channel ?? undefined,
     paidAt: prepared.paidKey,
     note: prepared.note ?? undefined,
+    round: prepared.round ?? undefined,
   }, session, { requireProof: true, request })
   const warnings = (res?.warnings ?? []).map(w => (typeof w === 'string' ? w : w?.message)).filter(Boolean)
   return { expense: res.expense, transaction: res.transaction, warnings }

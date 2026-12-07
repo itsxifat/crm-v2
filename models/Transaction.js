@@ -68,6 +68,10 @@ const TransactionSchema = new mongoose.Schema(
     accountAmount:    { type: Number, default: null },  // positive, in the money account's currency
     kind:             { type: String, enum: TX_KINDS, default: 'OPERATING' },
     plAmountBDT:      { type: Number, default: null },  // P&L effect (>= 0); null ⇒ amountBDT
+    // Whole-taka rounding inside this entry (lib/finance/rounding.js): cash moved −
+    // amount due, BDT (an expense of 268.22 paid as 268 ⇒ −0.22; a receipt of 999 for
+    // 998.99 due ⇒ +0.01). Already in amount / plAmountBDT — shown, never added again.
+    roundingBDT:      { type: Number, default: null },
     transferId:       { type: String, default: null },  // shared by both legs (+ fee row) of a transfer
     counterAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'MoneyAccount', default: null },
     // PAYMENT_CHANNELS value: CASH|CHEQUE|AC_PAYEE_CHEQUE|PAY_ORDER|BEFTN|RTGS|NPSB|

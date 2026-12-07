@@ -11,6 +11,7 @@ import { logActivity } from '@/lib/logActivity'
 import { ownedMessage } from '@/lib/products/catalog'
 import {
   pendingPaymentTotal, pendingVdsTotal, readWithholding, withheldTotal, invoiceOutstanding,
+  fitsOutstanding, receiptRoundingEnabled,
   assertWithholdingAllowed, parseBusinessDate, httpErrorPayload, round2,
   WITHHOLDING_PAYMENT_METHOD,
 } from '@/lib/paymentLedger'
@@ -117,7 +118,9 @@ export async function POST(request, { params }) {
     const settled = round2(cash + withheld)
     const pending = await pendingPaymentTotal({ invoiceId: invoice._id })
     const balance = Math.max(0, invoiceOutstanding(invoice) - pending)
-    if (settled > balance + 0.01)
+    // Poisha over the balance are rounded off when Accounts confirms it (BDT invoices).
+    const rounding = (invoice.currency ?? 'BDT') === 'BDT' && await receiptRoundingEnabled()
+    if (!fitsOutstanding(settled, balance, { rounding }))
       return NextResponse.json({
         error: `Amount${withheld > 0 ? ' plus tax withheld' : ''} exceeds outstanding balance of ${invoice.currency ?? 'BDT'} ${balance.toFixed(2)}${pending > 0 ? ' (after pending payment requests)' : ''}`,
       }, { status: 422 })

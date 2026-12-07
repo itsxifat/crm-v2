@@ -34,6 +34,8 @@ import { cn } from '@/lib/utils'
 import MoneyAccountSelect, { useMoneyAccounts, invalidateMoneyAccounts, moneyAccountLabel, accountRequiredOn } from '@/components/finance/MoneyAccountSelect'
 import ReverseClientPaymentModal from '@/components/finance/ReverseClientPaymentModal'
 import PaidOnField from '@/components/finance/PaidOnField'
+import { roundingText, receiptRounding } from '@/lib/finance/rounding'
+import RoundingChoice, { paymentRoundingFigures } from '@/components/finance/RoundingChoice'
 import UnitSelect from '@/components/finance/UnitSelect'
 import UnitSplitField, { splitPayload, splitProblem } from '@/components/finance/UnitSplitField'
 import { COMPANY_UNIT, UNASSIGNED, ventureUnit, unitOptions, unitLabel, unitSharesLabel, projectVentureIds, ventureLabelOf } from '@/lib/units'
@@ -1441,7 +1443,10 @@ function PaymentModal({ expense: given, onClose, onDone, onUnitChanged }) {
   const [unitView, setUnitView] = useState(null)
   const [editingUnit, setEditingUnit] = useState(false)
   const expense = unitView ? { ...given, unit: unitView.unit, unitSplits: unitView.unitSplits } : given
-  const { accounts: moneyAccounts, goLiveDate } = useMoneyAccounts()
+  const { accounts: moneyAccounts, goLiveDate, rounding: roundRule } = useMoneyAccounts()
+  // Whole taka (lib/finance/rounding.js): null follows the finance setting; the payer
+  // can turn it off for a card / bank debit that really carries poisha (or on when off).
+  const [roundChoice,   setRoundChoice]   = useState(null)
   const [note,          setNote]          = useState('')
   const [amtBDT,        setAmtBDT]        = useState(expense.amountBDT ?? '')
   const [paymentMethod, setPaymentMethod] = useState('')
@@ -1487,10 +1492,17 @@ function PaymentModal({ expense: given, onClose, onDone, onUnitChanged }) {
     : buildExpenseTax(tax, { gross: expense.amount, category, origin: expense.origin ?? null, cashLike: facts.cashLike, vatLocked, force: hadStoredTax })
   const warnings = isForeign ? [] : expenseComplianceWarnings({ tax, gross: expense.amountBDT ?? expense.amount, category, origin: expense.origin ?? null, facts })
 
+  // Whole-taka rounding of the net payable (BDT only; the server applies the same rule).
+  const rf        = paymentRoundingFigures(built.net, roundRule, isForeign ? false : roundChoice)
+  const roundOn   = !isForeign && rf.on
+  const hasPoisha = !isForeign && rf.hasPoisha
+  const rounding  = isForeign ? 0 : rf.rounding
+  const payNet    = isForeign ? built.net : rf.pay
+
   // Cash leaving the account, in the account's currency (overdraft hint only — the server enforces it).
   const cashOut = isForeign
     ? (accountObj?.currency === expense.currency ? toNum(expense.amount) : toNum(amtBDT))
-    : built.net
+    : payNet
   const available = accountObj ? toNum(accountObj.balance) + toNum(accountObj.creditLimit) : null
   const overdraft = !!accountObj && accountObj.allowNegative === false && available !== null && cashOut > available + 0.005
 
@@ -1524,6 +1536,7 @@ function PaymentModal({ expense: given, onClose, onDone, onUnitChanged }) {
           accountId:       accountId || undefined,
           channel:         effectiveChannel || undefined,
           paidAt,
+          round:           isForeign ? undefined : roundOn,
           tax:             built.payload ?? undefined,
         } : { action, note }),
       })
@@ -1565,7 +1578,7 @@ function PaymentModal({ expense: given, onClose, onDone, onUnitChanged }) {
         </Button>
         <Button onClick={() => submit('pay')} disabled={saving || !canPay}>
           {saving ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
-          {isForeign ? 'Mark paid' : `Mark paid · ${fmtTk(built.net)}`}
+          {isForeign ? 'Mark paid' : `Mark paid · ${fmtTk(payNet)}`}
         </Button>
       </>}
     >
@@ -1686,6 +1699,10 @@ function PaymentModal({ expense: given, onClose, onDone, onUnitChanged }) {
               defaultOpen={hadStoredTax}
               vatLocked={vatLocked}
             />
+          )}
+
+          {hasPoisha && (
+            <RoundingChoice on={roundOn} onChange={setRoundChoice} net={built.net} rounding={rounding} pay={payNet} />
           )}
 
           <WarningList items={warnings} />
@@ -1963,6 +1980,12 @@ function ExpenseDetailModal({ expense, onClose }) {
                 {expense.paymentTxnId ? ` · Txn ${expense.paymentTxnId}` : ''}
               </p>
             )}
+            {settled && Math.abs(toNum(expense.rounding)) >= 0.005 && (
+              <p className="text-xs text-muted-foreground tabular-nums">
+                Paid <span className="font-medium text-gray-700">{fmtTk(toNum(expense.amount) - toNum(expense.tax?.vdsAmount) - toNum(expense.tax?.tdsAmount) + toNum(expense.rounding))}</span>
+                {' '}· rounding {roundingText(expense.rounding)} to whole taka
+              </p>
+            )}
             {expense.tax && (toNum(expense.tax.vatAmount) > 0 || toNum(expense.tax.vdsAmount) > 0 || toNum(expense.tax.tdsAmount) > 0) && (
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 border-t border-gray-200/80 pt-2 text-xs text-muted-foreground tabular-nums">
                 {toNum(expense.tax.vatAmount) > 0 && (
@@ -2013,7 +2036,7 @@ function ConfirmPaymentModal({ payment, currentUser, onClose, onDone }) {
   const { paymentMethods, config } = useConfig()
   const { data: session } = useSession()
   const fmtMethod = v => v ? (paymentMethods.find(m => m.value === v)?.label ?? v.replace(/_/g, ' ')) : '—'
-  const { accounts: moneyAccounts, goLiveDate } = useMoneyAccounts()
+  const { accounts: moneyAccounts, goLiveDate, rounding: roundRule } = useMoneyAccounts()
   const [note,           setNote]           = useState('')
   const [txnId,          setTxnId]          = useState('')
   const [amountBDT,      setAmountBDT]      = useState(payment.amountBDT ? String(payment.amountBDT) : '')
@@ -2073,7 +2096,9 @@ function ConfirmPaymentModal({ payment, currentUser, onClose, onDone }) {
   const settled = round2(cash + vds + tds)
   const invTotal = toNum(invoice?.total)
   const invDue   = invoice ? Math.max(0, round2(invTotal - toNum(invoice.paidAmount))) : null
-  const overDue  = invDue !== null && settled > invDue + 0.01
+  // Whole taka: within a taka of the balance settles the invoice (lib/finance/rounding.js).
+  const receiptRound = invDue !== null && !isForeign && cash > 0 ? receiptRounding(invDue, settled, { enabled: roundRule.receipts }) : 0
+  const overDue  = invDue !== null && settled > invDue + 0.01 && !(receiptRound > 0)
   // WithholdingFields base = value excl. VAT of the part being settled.
   const share    = invTotal > 0 ? Math.min(1, settled / invTotal) : 0
   const vatShare = invTotal > 0 ? round2(toNum(invoice?.vatAmount) * share) : 0
@@ -2182,6 +2207,11 @@ function ConfirmPaymentModal({ payment, currentUser, onClose, onDone }) {
             <p className="pt-1 text-xl font-semibold tracking-tight text-gray-900 tabular-nums">
               {payment.currency} {Number(payment.amount).toLocaleString()}
             </p>
+            {receiptRound !== 0 && (
+              <p className="text-xs font-medium text-gray-700">
+                Settles the invoice in full — rounding {roundingText(receiptRound)} ({receiptRound > 0 ? 'poisha over the balance' : 'poisha short, written off'})
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
               {fmtMethod(payment.paymentMethod)} · {fmtDate(payment.paymentDate)}
               {payment.submittedBy?.name && <> · by {payment.submittedBy.name}</>}
@@ -2845,6 +2875,12 @@ function TxBreakdown({ tx, nonPl, plVal, cashBDT }) {
       rows.push(['Input VAT credit', t.inputVatCreditable ? 'Claimable' : 'Not claimable (charged to expense)'])
     }
     if (t.taxDeductible === false) rows.push(['Income tax', 'Not deductible (cash payment rule)'])
+  }
+  // Whole-taka rounding inside this entry: cash moved − amount due (lib/finance/rounding.js).
+  if (Math.abs(toNum(tx.roundingBDT)) >= 0.005) {
+    rows.push(['Rounding', `${roundingText(tx.roundingBDT)} · ${isIncome
+      ? (toNum(tx.roundingBDT) > 0 ? 'received over the amount due' : 'short of the amount due, written off')
+      : (toNum(tx.roundingBDT) < 0 ? 'paid under the amount due' : 'paid over the amount due')}`])
   }
   if (tx.channel) rows.push(['Channel', `${PAYMENT_CHANNEL_LABELS[tx.channel] ?? tx.channel}${tx.cheque?.no ? ` · cheque ${tx.cheque.no}` : ''}`])
   if (tx.accountId) rows.push(['Bank status', `${CLEAR_LABELS[tx.clearStatus] ?? 'Not yet cleared'}${tx.clearedDate ? ` · ${fmtDate(tx.clearedDate)}` : ''}`])
@@ -3795,7 +3831,7 @@ function AccountsContent() {
                       const cashBDT  = tx.amountBDT !== null && tx.amountBDT !== undefined ? toNum(tx.amountBDT) : null
                       const hasTax   = !!tx.tax && ['grossBDT', 'vatBDT', 'sdBDT', 'vdsBDT', 'tdsBDT'].some(k => toNum(tx.tax[k]) > 0)
                       const plDiffers = !nonPl && plVal !== null && cashBDT !== null && Math.abs(plVal - cashBDT) >= 0.005
-                      const canExpand = hasTax || plDiffers || nonPl || !!tx.channel || !!tx.transferId || !!tx.reversalOf || tx.clearStatus === 'CLEARED' || tx.clearStatus === 'RECONCILED'
+                      const canExpand = hasTax || plDiffers || nonPl || Math.abs(toNum(tx.roundingBDT)) >= 0.005 || !!tx.channel || !!tx.transferId || !!tx.reversalOf || tx.clearStatus === 'CLEARED' || tx.clearStatus === 'RECONCILED'
                       const expanded  = txExpanded === rowId
                       // Only operating rows are edited here; transfers, tax deposits, asset
                       // postings and other system entries are managed where they were created.

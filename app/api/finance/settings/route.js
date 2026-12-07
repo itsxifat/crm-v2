@@ -27,6 +27,7 @@ const SECTION_PERMS = {
   vat:                  { perm: 'tax.manage',             label: 'VAT settings' },
   incomeTax:            { perm: 'tax.manage',             label: 'income-tax settings' },
   inventory:            { perm: 'inventory.manage',       label: 'inventory policy' },
+  rounding:             { perm: 'finance.accounts.manage', label: 'payment rounding' },
   lockedUntil:          { perm: 'finance.periods.lock',   label: 'the books lock' },
   taxLockedUntil:       { perm: 'finance.periods.lock',   label: 'the tax lock' },
 }
@@ -76,6 +77,7 @@ export async function GET() {
 
 // PUT /api/finance/settings — partial patch, permission-checked per section.
 //   { fiscalYearStartMonth?, goLiveDate?, vat?:{…}, incomeTax?:{…}, inventory?:{…},
+//     rounding?:{ payments:'NEAREST'|'UP'|'DOWN'|'OFF', receipts:boolean },
 //     lockedUntil?, taxLockedUntil?, reason? }
 export async function PUT(request) {
   try {
@@ -98,7 +100,7 @@ export async function PUT(request) {
         continue
       }
       if (!SECTION_PERMS[key]) { fieldErrors[key] = ['Unknown setting']; continue }
-      if (['vat', 'incomeTax', 'inventory'].includes(key)) {
+      if (['vat', 'incomeTax', 'inventory', 'rounding'].includes(key)) {
         if (!isPlainObject(patch[key])) { fieldErrors[key] = ['Must be an object']; continue }
         const allowed = Object.keys(DEFAULT_FINANCE_SETTINGS[key])
         for (const sub of Object.keys(patch[key])) {

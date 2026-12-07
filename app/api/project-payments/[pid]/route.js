@@ -14,6 +14,7 @@ import { dhakaDayKey } from '@/lib/dhakaTime'
 import {
   PAYABLE_INVOICE_STATUSES, WITHHOLDING_PAYMENT_METHOD,
   readWithholding, hasWithholding, withheldTotal, invoiceOutstanding, invoiceLabel,
+  fitsOutstanding, receiptRoundingEnabled,
   assertWithholdingAllowed, loadPostingAccount, preflightPosting, parseBusinessDate,
   settleInvoicePayment, settlementSummary, settlementDescription, httpErrorPayload, round2,
   reverseClientSettlement,
@@ -206,7 +207,9 @@ export async function PATCH(request, { params }) {
           return fail(`${invoiceLabel(invoice)} is ${String(invoice.status).toLowerCase()} and cannot take this payment. Reject it instead.`, 409)
         const outstanding = invoiceOutstanding(invoice)
         const settled = round2(amount + withheld)
-        if (settled > outstanding + 0.01)
+        // Poisha over the balance are rounded off when it is booked (BDT invoices).
+        const rounding = (invoice.currency ?? 'BDT') === 'BDT' && await receiptRoundingEnabled()
+        if (!fitsOutstanding(settled, outstanding, { rounding }))
           return fail(`Amount${withheld > 0 ? ' plus tax withheld' : ''} exceeds the invoice's outstanding balance of ${outstanding.toFixed(2)}`, 409)
       }
 

@@ -140,6 +140,12 @@ export async function GET(request, { params }) {
       fmtRate(tax.vatRate) && `@ ${fmtRate(tax.vatRate)}`,
       tax.mushakNo && `Mushak-6.3 No. ${escapeHtml(tax.mushakNo)}${tax.mushakDate ? `, ${fmtDate(tax.mushakDate)}` : ''}`,
     ].filter(Boolean).join(' · ')
+    // Whole-taka rounding of the payment (lib/finance/rounding.js).
+    const roundingRow = Math.abs(fig.rounding) >= 0.005 ? `
+      <div style="${ROW}">
+        <span style="font-size:12px;color:#64748b;">Rounding to whole taka</span>
+        <span style="font-size:12px;color:#334155;font-weight:500;white-space:nowrap;">${fig.rounding < 0 ? '−' : '+'}${money(Math.abs(fig.rounding), cur)}</span>
+      </div>` : ''
     const totalsHtml = hasTaxBreakdown ? `
       <div style="${ROW}">
         <span style="font-size:12px;color:#64748b;">Gross amount${fig.vat > 0 ? ' (incl. VAT)' : ''}</span>
@@ -160,6 +166,7 @@ export async function GET(request, { params }) {
         <span style="font-size:12px;color:#64748b;">Less: Income tax deducted at source (TDS${fmtRate(tax.tdsRate) ? ` @ ${fmtRate(tax.tdsRate)}` : ''}${tdsText ? `, ${escapeHtml(tdsText)}` : ''}${tax.higherRateApplied ? ', higher rate s.142' : ''})</span>
         <span style="font-size:12px;color:#b45309;font-weight:500;white-space:nowrap;">−${money(fig.tds, cur)}</span>
       </div>` : ''}
+      ${roundingRow}
       <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #e2e8f0;">
         <span style="font-size:13px;font-weight:700;color:#0f172a;">Net payable</span>
         <span style="font-size:13px;font-weight:700;color:#0f172a;white-space:nowrap;">${money(fig.net, cur)}</span>
@@ -168,6 +175,7 @@ export async function GET(request, { params }) {
         <span style="font-size:12px;color:#64748b;">Sub Total</span>
         <span style="font-size:12px;color:#334155;font-weight:500;">${money(fig.gross, cur)}</span>
       </div>
+      ${roundingRow}
       <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #e2e8f0;">
         <span style="font-size:13px;font-weight:700;color:#0f172a;">Payable</span>
         <span style="font-size:13px;font-weight:700;color:#0f172a;">${money(fig.net, cur)}</span>
