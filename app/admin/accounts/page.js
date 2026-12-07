@@ -2860,6 +2860,78 @@ function TxBreakdown({ tx, nonPl, plVal, cashBDT }) {
   )
 }
 
+// ─── Ledger entry (opened from the universal search: ?tab=transactions&tx=<id>) ──
+
+function TransactionDetailModal({ tx, onClose }) {
+  const { paymentMethods, config } = useConfig()
+  const kind    = tx.kind || 'OPERATING'
+  const nonPl   = !PL_KINDS.includes(kind)
+  const plVal   = tx.plAmountBDT !== null && tx.plAmountBDT !== undefined ? toNum(tx.plAmountBDT) : null
+  const cashBDT = tx.amountBDT !== null && tx.amountBDT !== undefined ? toNum(tx.amountBDT) : null
+  const acct    = tx.accountId && typeof tx.accountId === 'object' ? tx.accountId : null
+  const method  = tx.paymentMethod ? (paymentMethods.find(m => m.value === tx.paymentMethod)?.label ?? tx.paymentMethod.replace(/_/g, ' ')) : null
+  const party   = tx.paidToName ?? tx.vendor ?? tx.projectId?.name ?? tx.paidBy?.name ?? (tx.counterAccountId?.name ? `↔ ${tx.counterAccountId.name}` : null)
+  const receipt = docUrl(tx.receiptUrl)
+  const rows = [
+    ['Date', fmtDate(tx.date)],
+    ['Category', [tx.category, tx.expenseCategory].filter(Boolean).join(' · ') || null],
+    ['Venture / product', tx.unitSplits?.length > 1 ? unitSharesLabel(tx, config ?? {}) : unitLabel(tx.unit, config ?? {})],
+    ['Paid to / from', party],
+    ['Project', tx.projectId?.name ?? null],
+    ['Account', acct ? `${acct.name} · ${accountTypeLabel(acct.type)}${acct.last4 ? ` ••${acct.last4}` : ''}` : (kind === 'NON_CASH' ? 'Non-cash' : null)],
+    ['Method', [method, tx.channel ? (PAYMENT_CHANNEL_LABELS[tx.channel] ?? tx.channel) : null].filter(Boolean).join(' · ') || null],
+    ['Transaction ID', tx.txnId ?? null],
+    // Linked rows keep the source record's id here; only typed references are worth showing.
+    ['Reference', tx.reference && !/^[a-f0-9]{24}$/i.test(tx.reference) ? tx.reference : null],
+    ['Recorded by', tx.createdBy?.name ?? null],
+  ].filter(([, v]) => v)
+
+  return (
+    <DialogShell
+      title={tx.description || tx.category || 'Transaction'}
+      description={nonPl ? `${KIND_LABELS[kind] ?? kind} — not counted in profit & loss` : undefined}
+      onClose={onClose}
+      className="max-w-2xl"
+      footer={<Button variant="outline" onClick={onClose}>Close</Button>}
+    >
+      <div className="space-y-5">
+        <div className="flex items-start justify-between gap-3 rounded-lg bg-gray-50 p-4">
+          <div>
+            <StatusDot status={tx.type} />
+            <div className="mt-1"><KindBadge kind={kind} /></div>
+          </div>
+          <div className={cn('text-right text-lg font-semibold tabular-nums',
+            nonPl ? 'text-gray-500' : tx.type === 'INCOME' ? 'text-emerald-600' : 'text-red-600')}>
+            {tx.type === 'INCOME' ? '+' : '-'}{formatCurrency(tx.amount, tx.currency)}
+            {tx.reversedBy && <span className="block text-xs font-normal text-amber-700">Reversed by {tx.reversedBy}</span>}
+          </div>
+        </div>
+        <dl className="grid grid-cols-[minmax(0,9rem)_1fr] gap-x-4 gap-y-2 text-sm">
+          {rows.map(([k, v]) => (
+            <Fragment key={k}>
+              <dt className="text-muted-foreground">{k}</dt>
+              <dd className="min-w-0 break-words text-gray-900">{v}</dd>
+            </Fragment>
+          ))}
+          {receipt && (
+            <>
+              <dt className="text-muted-foreground">Receipt</dt>
+              <dd>
+                <a href={receipt} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-gray-900 underline-offset-4 hover:underline">
+                  <Paperclip className="size-3.5 text-gray-400" /> Open receipt
+                </a>
+              </dd>
+            </>
+          )}
+        </dl>
+        <div className="rounded-lg border border-gray-100 px-4 py-3">
+          <TxBreakdown tx={tx} nonPl={nonPl} plVal={plVal} cashBDT={cashBDT} />
+        </div>
+      </div>
+    </DialogShell>
+  )
+}
+
 // ─── Funds & tax position (overview) ──────────────────────────────────────────
 
 const FUND_GROUPS = [
@@ -3084,6 +3156,38 @@ function AccountsContent() {
   const [authorizingPr, setAuthorizingPr] = useState(null)    // PAID → authorize (AuthorizeModal)
   const [reversingPr,   setReversingPr]   = useState(null)    // PAID / AUTHORIZED → reverse the payment (ReversePaymentModal)
   const [detailPr,      setDetailPr]      = useState(null)    // row → read-only detail preview
+  const [detailTx,      setDetailTx]      = useState(null)    // ?tx= (universal search) → read-only ledger entry
+
+  // The universal search (⌘K) opens one record here: ?expense=<id> (Payment requests) or
+  // ?tx=<id> (Transactions). The parameter is dropped when the dialog closes, so the
+  // same result can be opened again.
+  const expenseParam = searchParams.get('expense')
+  const txParam      = searchParams.get('tx')
+  useEffect(() => {
+    const id = expenseParam ?? txParam
+    if (!id || !/^[a-f0-9]{24}$/i.test(id)) return
+    const isTx = !expenseParam
+    let live = true
+    fetch(isTx ? `/api/transactions/${id}` : `/api/expenses/${id}`)
+      .then(async r => ({ ok: r.ok, json: await r.json().catch(() => ({})) }))
+      .then(({ ok, json }) => {
+        if (!live) return
+        if (!ok || !json.data) { toast.error(isTx ? 'Transaction not found' : 'Expense not found'); return }
+        if (isTx) setDetailTx(json.data)
+        else setDetailPr(json.data)
+      })
+      .catch(() => { if (live) toast.error('Could not open the record') })
+    return () => { live = false }
+  }, [expenseParam, txParam])
+
+  function closeDeepLink(clear) {
+    clear(null)
+    if (!expenseParam && !txParam) return
+    const params = new URLSearchParams(searchParams.toString())
+    params.delete('expense')
+    params.delete('tx')
+    router.replace(`/admin/accounts?${params.toString()}`, { scroll: false })
+  }
 
   // Payment confirmations (project client payments)
   const [pcList,      setPcList]      = useState([])
@@ -4333,7 +4437,11 @@ function AccountsContent() {
       )}
 
       {detailPr && (
-        <ExpenseDetailModal expense={detailPr} onClose={() => setDetailPr(null)} />
+        <ExpenseDetailModal expense={detailPr} onClose={() => closeDeepLink(setDetailPr)} />
+      )}
+
+      {detailTx && (
+        <TransactionDetailModal tx={detailTx} onClose={() => closeDeepLink(setDetailTx)} />
       )}
 
       {confirmingPc && (

@@ -18,6 +18,8 @@ import { CURRENCIES } from '@/lib/currencies'
 import { useConfig, subcategoriesFor } from '@/lib/useConfig'
 import { ventureUnit, isValidUnit, unitLabel, projectVentureIds, ventureLabelOf } from '@/lib/units'
 import { dhakaDayKey } from '@/lib/dhakaTime'
+import { safeLinkUrl } from '@/lib/inventory/constants'
+import DeepLink, { clearDeepLink } from '@/components/layout/DeepLink'
 import { cn } from '@/lib/utils'
 
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
@@ -34,6 +36,74 @@ const STATUS_LABEL = {
   PAID:       'Paid — awaiting authorization',
   AUTHORIZED: 'Reimbursed',
   REJECTED:   'Rejected',
+}
+
+// ─── Expense detail (a row, or ?expense=<id> from the universal search) ───────
+
+const fileUrl = (url) => {
+  const u = safeLinkUrl(url)
+  return u && (u.startsWith('/uploads/') || /^https?:\/\//i.test(u)) ? u : null
+}
+
+function ExpenseDetail({ expense: e, onClose }) {
+  const id = e.id ?? e._id
+  const issued = e.status !== 'PENDING' && e.status !== 'REJECTED'
+  const rows = [
+    ['Expense ID', e.expenseId],
+    ['Category', [e.category, e.subcategory].filter(Boolean).join(' / ') || null],
+    ['Project', e.projectId?.name ?? null],
+    ['Expense date', fmtDate(e.date ?? e.createdAt)],
+    ['Paid on', e.paidAt ? fmtDate(e.paidAt) : null],
+    ['Paid from', e.accountId?.name ?? null],
+    ['Transaction ID', e.paymentTxnId ?? null],
+    ['Reviewed by', e.reviewedBy?.name ?? null],
+    ['Notes', e.notes ?? null],
+  ].filter(([, v]) => v)
+  const links = [
+    issued && { href: `/api/expenses/${id}/voucher`, label: 'Invoice', icon: Printer },
+    fileUrl(e.invoiceUrl) && { href: fileUrl(e.invoiceUrl), label: 'Your bill / receipt', icon: FileText },
+    fileUrl(e.paymentProofUrl) && { href: fileUrl(e.paymentProofUrl), label: 'Payment proof', icon: FileText },
+    e.status === 'AUTHORIZED' && fileUrl(e.signedInvoiceUrl) && { href: fileUrl(e.signedInvoiceUrl), label: 'Authorized', icon: FileText },
+  ].filter(Boolean)
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]">
+      <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl border border-gray-200/80 bg-white shadow-2xl">
+        <div className="flex shrink-0 items-start justify-between gap-4 px-6 pb-3 pt-5">
+          <h3 className="min-w-0 break-words text-base font-semibold tracking-tight text-gray-900">{e.title}</h3>
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close" className="-mr-1.5 -mt-0.5 text-gray-400">
+            <X />
+          </Button>
+        </div>
+        <div className="flex-1 space-y-4 overflow-y-auto px-6 pb-5 pt-1">
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-gray-50 p-4">
+            <Badge variant={STATUS_BADGE[e.status] ?? 'default'}>{STATUS_LABEL[e.status] ?? e.status}</Badge>
+            <span className="text-lg font-semibold tabular-nums text-gray-900">{fmt(e.amount, e.currency)}</span>
+          </div>
+          <dl className="grid grid-cols-[minmax(0,8rem)_1fr] gap-x-4 gap-y-2 text-sm">
+            {rows.map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="text-muted-foreground">{k}</dt>
+                <dd className="min-w-0 whitespace-pre-line break-words text-gray-900">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {links.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {links.map(l => (
+                <a key={l.label} href={l.href} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'outline', size: 'xs' })}>
+                  <l.icon /> {l.label}
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="flex shrink-0 justify-end rounded-b-2xl border-t border-gray-100 bg-gray-50/60 px-6 py-3.5">
+          <Button variant="outline" onClick={onClose}>Close</Button>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 // ─── Submit Expense Modal ─────────────────────────────────────────────────────
@@ -259,6 +329,18 @@ export default function MyExpensesPage() {
   }, [])
   const [page,     setPage]     = useState(1)
   const [pages,    setPages]    = useState(1)
+  const [detail,   setDetail]   = useState(null)
+
+  // ?expense=<id> (the universal search ⌘K): open that expense.
+  function openExpense(id) {
+    fetch(`/api/expenses/${id}`)
+      .then(async r => ({ ok: r.ok, json: await r.json().catch(() => ({})) }))
+      .then(({ ok, json }) => {
+        if (ok && json.data) setDetail(json.data)
+        else toast.error(json.error === 'Forbidden' ? 'That expense is not yours' : (json.error || 'Expense not found'))
+      })
+      .catch(() => toast.error('Could not open the expense'))
+  }
   const [total,    setTotal]    = useState(0)
 
   const load = useCallback(async () => {
@@ -313,7 +395,10 @@ export default function MyExpensesPage() {
                 <TableRow key={r.id ?? r._id}>
                   <TableCell className="whitespace-nowrap text-xs font-medium text-muted-foreground">{r.expenseId ?? '—'}</TableCell>
                   <TableCell>
-                    <p className="max-w-[260px] truncate text-sm font-medium text-gray-900">{r.title}</p>
+                    <button type="button" onClick={() => setDetail(r)}
+                      className="block max-w-[260px] truncate text-left text-sm font-medium text-gray-900 underline-offset-4 hover:underline">
+                      {r.title}
+                    </button>
                     {r.category && <p className="mt-0.5 text-xs text-muted-foreground">{r.category}{r.subcategory ? ` / ${r.subcategory}` : ''}</p>}
                     {r.projectId?.name && <p className="mt-0.5 text-xs text-muted-foreground">{r.projectId.name}</p>}
                   </TableCell>
@@ -368,6 +453,9 @@ export default function MyExpensesPage() {
           }}
           onSaved={() => (page === 1 ? load() : setPage(1))} />
       )}
+
+      <DeepLink param="expense" onOpen={openExpense} />
+      {detail && <ExpenseDetail expense={detail} onClose={() => { setDetail(null); clearDeepLink('expense') }} />}
     </div>
   )
 }

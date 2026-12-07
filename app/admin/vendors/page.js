@@ -10,6 +10,7 @@ import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { dhakaDayKey } from '@/lib/dhakaTime'
 import { usePermission } from '@/components/auth/Can'
+import DeepLink, { clearDeepLink } from '@/components/layout/DeepLink'
 import TaxCodeSelect from '@/components/tax/TaxCodeSelect'
 import { BIN_REGEX, TIN_REGEX, normalizeBin } from '@/lib/tax/catalog'
 import Button, { buttonVariants } from '@/components/ui/Button'
@@ -944,6 +945,16 @@ export default function VendorsPage() {
   const canDelete = session?.user?.role === 'SUPER_ADMIN'
   const limit = 20
 
+  function openVendor(id) {
+    fetch(`/api/vendors/${id}`)
+      .then(async r => ({ ok: r.ok, json: await r.json().catch(() => ({})) }))
+      .then(({ ok, json }) => {
+        if (ok && json.data) setDetail(json.data)
+        else toast.error(json.error || 'Vendor not found')
+      })
+      .catch(() => toast.error('Could not open the vendor'))
+  }
+
   const load = useCallback(async () => {
     setLoading(true)
     try {
@@ -1080,11 +1091,13 @@ export default function VendorsPage() {
       {editModal && <VendorModal serviceTypes={serviceTypes} vendor={editModal} onClose={() => setEditModal(null)} onSaved={load} />}
       {stModal   && <ServiceTypesModal types={serviceTypes} onClose={() => setStModal(false)} onSaved={setServiceTypes} />}
       {delModal  && <DeleteConfirm vendor={delModal} onClose={() => setDelModal(null)} onDeleted={load} />}
+      {/* ?vendor=<id> — the universal search (⌘K) opens one vendor. */}
+      <DeepLink param="vendor" onOpen={openVendor} />
       {detail    && (
         <VendorDetail
           vendor={detail}
-          onClose={() => setDetail(null)}
-          onEdit={() => { setEditModal(detail); setDetail(null) }}
+          onClose={() => { setDetail(null); clearDeepLink('vendor') }}
+          onEdit={() => { setEditModal(detail); setDetail(null); clearDeepLink('vendor') }}
         />
       )}
     </div>

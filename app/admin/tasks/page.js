@@ -9,6 +9,7 @@ import {
 import Select from '@/components/ui/Select'
 import { usePermission } from '@/components/auth/Can'
 import TaskDetailModal from '@/components/admin/projects/TaskDetailModal'
+import DeepLink, { clearDeepLink } from '@/components/layout/DeepLink'
 import Button from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { inputClass } from '@/components/ui/Input'
@@ -342,8 +343,10 @@ export default function TasksPage() {
         )}
       </Card>
 
+      {/* ?task=<id> — the universal search (⌘K) opens one task. */}
+      <DeepLink param="task" onOpen={setOpenTaskId} />
       {openTaskId && (
-        <TaskDetailModal taskId={openTaskId} onClose={() => setOpenTaskId(null)} onUpdate={load} />
+        <TaskDetailModal taskId={openTaskId} onClose={() => { setOpenTaskId(null); clearDeepLink('task') }} onUpdate={load} />
       )}
     </div>
   )

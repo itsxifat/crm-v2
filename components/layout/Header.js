@@ -215,7 +215,7 @@ export default function Header({ onMenuClick, onToggleSidebar, onSearchClick }) 
           className="hidden h-9 w-60 items-center gap-2 rounded-lg border border-gray-200 bg-gray-50/60 px-3 text-sm text-gray-400 transition-colors hover:border-gray-300 hover:bg-white md:flex"
         >
           <Search className="size-4" />
-          <span className="flex-1 text-left">Search…</span>
+          <span className="flex-1 text-left">Search anything…</span>
           <kbd className="rounded-md border border-gray-200 bg-white px-1.5 py-px text-[11px] font-medium text-gray-500 shadow-xs">
             {isMac ? '⌘K' : 'Ctrl K'}
           </kbd>
