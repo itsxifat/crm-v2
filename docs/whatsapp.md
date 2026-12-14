@@ -20,7 +20,8 @@ accounts (Setting `whatsapp_accounts`) are ignored and can be deleted.
 | `enf_svc_reminder` | 3 days before the due date while unpaid, or *Send reminder* | scheduled / staff |
 | `enf_svc_overdue` | The day after the due date, then every 7 days while unpaid (at most 4), or *Send overdue reminder* | scheduled / staff |
 | `enf_svc_slip_received` | *Slip received*: the client sent a transfer slip, accounts will check it | staff |
-| `enf_svc_payment_received` | A bank transfer / cash / cheque payment is confirmed (Payment Confirmations, Record payment, a transaction) — with the balance left, ৳ 0 once paid | automatic |
+| `enf_svc_payment_received` | A bank transfer (also BEFTN, RTGS, NPSB) is confirmed (Payment Confirmations, Record payment, a transaction): "bank transfer verified", with the balance left, ৳ 0 once paid | automatic |
+| `enf_svc_payment_confirmed` | The same for every other payment recorded by staff (cash, cheque, mobile wallet, card), naming the payment method | automatic |
 | `enf_svc_payment_success` | The client paid online with Enfinito Pay, with the gateway's transaction ID | automatic |
 | `enf_svc_invoice_paid` | The last payment lands (after the confirmation above), or *Send paid invoice* | automatic / staff |
 
@@ -66,8 +67,8 @@ The pack's five `enf_svc_*` billing templates are used word for word, except:
   the credited amount exactly as for a bank transfer. Until Enfinito Pay is connected (Configuration → Integrations),
   the link page says online payment is not available and the bank details still apply.
 
-The pack has no quotation, payment-details, online-payment or paid-invoice template; those four are written in its
-style. Every automatic message goes once per event (an invoice issued, a payment, a reminder stage); none waits for the
+The pack has no quotation, payment-details, cash / cheque payment, online-payment or paid-invoice template; those five
+are written in its style. Every automatic message goes once per event (an invoice issued, a payment, a reminder stage); none waits for the
 others, and none ever holds up what triggered it. Invoices that belong to Envo or NCOM never get these: their customers
 pay inside Envo / NCOM (never to the bank account or on a CRM payment link). They get their own, below.
 
