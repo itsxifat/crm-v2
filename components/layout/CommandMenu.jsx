@@ -6,7 +6,7 @@ import { useSession } from 'next-auth/react'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   ArrowRightLeft, Briefcase, Building2, ClipboardList, CornerDownLeft, FileSignature, FileText, Files,
-  Landmark, Laptop, Loader2, Receipt, Search, ShoppingCart, TrendingUp, UserCheck, UserCog, Users, Wallet,
+  Landmark, Laptop, Loader2, Receipt, Search, ShoppingCart, TrendingUp, UserCheck, UserCog, UserRound, Users, Wallet,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { prepareQuery, scoreRecord, looseScore, MATCH_SCORE } from '@/lib/fuzzy'
@@ -22,6 +22,7 @@ const TYPES = {
   QUOTATION:        { label: 'Quotations',        icon: FileSignature },
   PROJECT:          { label: 'Projects',          icon: Briefcase },
   CLIENT:           { label: 'Customers',         icon: UserCheck },
+  PRODUCT_USER:     { label: 'Product users',     icon: UserRound },
   LEAD:             { label: 'Leads',             icon: TrendingUp },
   TASK:             { label: 'Tasks',             icon: ClipboardList },
   EMPLOYEE:         { label: 'Employees',         icon: Users },

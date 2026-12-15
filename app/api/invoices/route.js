@@ -364,7 +364,7 @@ export async function GET(request) {
         CombinedInvoice.find({ projectId: { $in: projectIds } }).select('combinedNumber projectId').lean(),
       ])
       const clients = await Client.find({ _id: { $in: rows.map(r => r.clientId).filter(Boolean) } })
-        .select('company clientCode userId')
+        .select('company clientCode userId kind envoId ncomId')
         .populate('userId', 'name')
         .lean()
 
@@ -384,7 +384,7 @@ export async function GET(request) {
               ? { id: key, name: p.name, projectCode: p.projectCode, venture: p.venture, category: p.category }
               : null,
             client: c
-              ? { id: c._id.toString(), company: c.company, clientCode: c.clientCode, name: c.userId?.name ?? null }
+              ? { id: c._id.toString(), company: c.company, clientCode: c.clientCode, name: c.userId?.name ?? null, kind: c.kind ?? 'CUSTOMER', envoId: c.envoId ?? null, ncomId: c.ncomId ?? null }
               : null,
             combined: cmb ? { id: cmb._id.toString(), combinedNumber: cmb.combinedNumber } : null,
             invoiceCount: r.count,
@@ -440,7 +440,7 @@ export async function GET(request) {
     // Only the fields the list shows — the full Client doc carries staff-only
     // notes / KYC and contact PII that must not leak through this endpoint.
     await Invoice.populate(rows, [
-      { path: 'clientId', select: 'company clientCode userId', populate: { path: 'userId', select: 'name avatar' } },
+      { path: 'clientId', select: 'company clientCode userId kind envoId ncomId', populate: { path: 'userId', select: 'name avatar' } },
       { path: 'projectId',  select: 'name projectCode venture ventures' },
       { path: 'projectIds', select: 'name projectCode venture ventures' },
       { path: 'createdBy', select: 'name' },

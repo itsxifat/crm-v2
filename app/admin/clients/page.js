@@ -130,6 +130,7 @@ export default function ClientsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Clients"
+        description="People and companies you sell your own services to. Envo and NCOM accounts are their products' users — see Products."
         actions={
           <Can perm="sales.customers.create">
             <Button onClick={() => { setEditingClient(null); setModalOpen(true) }}>

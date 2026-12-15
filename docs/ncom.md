@@ -11,7 +11,7 @@ It works exactly like Envo ([envo.md](envo.md)): the same calls, the same checks
 
 | In NCOM | In the CRM |
 |---|---|
-| A workspace | A client (`ncomOwned`), created on its first invoice, with no CRM login until you give one. If the owner's **verified** NCOM login is the email of a CRM client with one company, the workspace is linked to that client instead, and its details are left alone. |
+| A workspace | An **NCOM user**: a client record of kind `PRODUCT_USER` (`ncomOwned`), created on its first invoice and managed under **Products → NCOM users** — never as a customer. No CRM login until you give one. If the owner's **verified** NCOM login is the email of a CRM customer, the workspace is linked to that customer ("also a customer") but stays an NCOM user. |
 | An order waiting for payment (plan, add-ons, credit pack) | A **draft** with NCOM's number (`ENV2611N001`, NCOM's own series N). Not billed, no VAT, nothing in the books. |
 | A cancelled order | The draft is **cancelled**. |
 | A paid order | **Issued** on the day it was paid (Mushak-6.3, output VAT) and **paid**: income net of VAT, in the money account you chose. A coupon shows as the invoice's discount. |

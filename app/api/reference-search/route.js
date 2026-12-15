@@ -9,6 +9,7 @@ import { ciContains } from '@/lib/searchMatch'
 import { codeContains } from '@/lib/codes'
 import { requireStaff, canDo } from '@/lib/rbac'
 import { maskEmail, maskPhone } from '@/lib/pii'
+import { isProductUser, partyLabel } from '@/lib/products/catalog'
 
 const LIMIT = 8
 
@@ -71,7 +72,7 @@ export async function GET(request) {
           { company: rx }, { contactPerson: rx }, ...(code ? [{ clientCode: code }] : []),
         ],
       })
-        .select('company contactPerson clientCode clientType userId')
+        .select('company contactPerson clientCode clientType userId kind envoId ncomId')
         .sort({ createdAt: -1 })
         .limit(LIMIT)
         .populate({ path: 'userId', select: 'name email' })
@@ -82,7 +83,8 @@ export async function GET(request) {
           const displayName = c.userId?.name ?? c.contactPerson ?? c.company ?? ''
           return {
             type:     'CLIENT',
-            group:    'Client',
+            // An Envo / NCOM account is a user of that product, not a customer.
+            group:    isProductUser(c) ? partyLabel(c) : 'Client',
             label:    displayName,
             sublabel: c.company ?? (c.userId?.email ? email(c.userId.email) : ''),
             value:    displayName,

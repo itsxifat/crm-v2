@@ -35,6 +35,15 @@ export const NAV = [
     ],
   },
   {
+    // Our products' own users (Envo accounts, NCOM workspaces): not customers.
+    label: 'Products',
+    icon: Package,
+    items: [
+      { href: '/admin/products/envo/users', label: 'Envo users', keywords: 'envo accounts pbx subscribers product users', icon: PhoneCall, permission: 'sales.customers.view' },
+      { href: '/admin/products/ncom/users', label: 'NCOM users', keywords: 'ncom workspaces stores websites product users', icon: Boxes, permission: 'sales.customers.view' },
+    ],
+  },
+  {
     label: 'Projects',
     icon: Briefcase,
     items: [

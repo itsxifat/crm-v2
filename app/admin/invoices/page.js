@@ -28,6 +28,7 @@ import { Can, usePermission } from '@/components/auth/Can'
 import { useConfig } from '@/lib/useConfig'
 import { dhakaDayStart } from '@/lib/dhakaTime'
 import { cn } from '@/lib/utils'
+import { isProductUser, partyLabel } from '@/lib/products/catalog'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -399,6 +400,7 @@ export default function InvoicesPage() {
                         </div>
                         <p className="mt-0.5 text-xs text-muted-foreground">
                           {g.client?.company || g.client?.name || '—'}
+                          {isProductUser(g.client) && <span className="ml-1.5 rounded-full bg-sky-50 px-1.5 py-px text-[11px] font-medium text-sky-700 ring-1 ring-inset ring-sky-200">{partyLabel(g.client)}</span>}
                           {' · '}{g.invoiceCount} invoice{g.invoiceCount === 1 ? '' : 's'}
                           {g.draftCount   > 0 && ` · ${g.draftCount} draft`}
                           {g.overdueCount > 0 && <span className="text-red-600"> · {g.overdueCount} overdue</span>}
@@ -483,8 +485,17 @@ export default function InvoicesPage() {
                         )}
                       </TableCell>
                       <TableCell>
-                        <p className="font-medium leading-tight text-gray-900">{inv.clientId?.userId?.name ?? '—'}</p>
-                        {inv.clientId?.company && <p className="text-xs text-muted-foreground">{inv.clientId.company}</p>}
+                        {isProductUser(inv.clientId) ? (
+                          <>
+                            <p className="font-medium leading-tight text-gray-900">{inv.clientId?.company || inv.clientId?.userId?.name || '—'}</p>
+                            <p className="text-xs text-sky-700">{partyLabel(inv.clientId)}</p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="font-medium leading-tight text-gray-900">{inv.clientId?.userId?.name ?? '—'}</p>
+                            {inv.clientId?.company && <p className="text-xs text-muted-foreground">{inv.clientId.company}</p>}
+                          </>
+                        )}
                       </TableCell>
                       <TableCell>
                         {project ? (

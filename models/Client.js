@@ -50,6 +50,12 @@ const ClientSchema = new mongoose.Schema(
 
     parentClientId: { type: mongoose.Schema.Types.ObjectId, ref: 'Client', default: null },
 
+    // CUSTOMER: the CRM's own sales (projects, quotations, invoices made here).
+    // PRODUCT_USER: an account in one of our products (Envo, NCOM) — created by its
+    // billing sync, managed under Products → <product> users, never listed as a
+    // customer (lib/products/catalog.js). Missing ⇒ CUSTOMER.
+    kind: { type: String, enum: ['CUSTOMER', 'PRODUCT_USER'], default: 'CUSTOMER' },
+
     // Envo customer account this client stands for (lib/products/sync.js). envoOwned:
     // created by the integration, so Envo may keep its name and contacts current;
     // false on a client that existed before and was only linked (never overwritten).
@@ -87,6 +93,7 @@ const ClientSchema = new mongoose.Schema(
 
 ClientSchema.index({ userId: 1 })
 ClientSchema.index({ parentClientId: 1 })
+ClientSchema.index({ kind: 1 })
 ClientSchema.index({ envoId: 1 }, { unique: true, partialFilterExpression: { envoId: { $gt: 0 } } })
 ClientSchema.index({ ncomId: 1 }, { unique: true, partialFilterExpression: { ncomId: { $gt: 0 } } })
 

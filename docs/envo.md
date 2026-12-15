@@ -10,7 +10,7 @@ Calling clients and taking calls in the CRM through Envo's PBX is a separate int
 
 | In Envo | In the CRM |
 |---|---|
-| A customer account | A client (`envoOwned`), created on their first invoice, with no CRM login until you give one. If the owner's **verified** Envo login is the email of a CRM client with one company, they are linked to that client instead, and its details are left alone. The billing email on an Envo account proves nothing and never links anyone. |
+| A customer account | An **Envo user**: a client record of kind `PRODUCT_USER` (`envoOwned`), created on their first invoice and managed under **Products → Envo users** — never listed, picked or counted as a customer. No CRM login until you give one. If the owner's **verified** Envo login is the email of a CRM customer, the account is linked to that customer ("also a customer") but stays an Envo user. The billing email on an Envo account proves nothing and never links anyone. A user who starts buying your own services becomes a customer with **Make a customer** on its page (its Envo bills stay with it). |
 | An unpaid invoice | A **draft** with Envo's number (`ENV2611E001`). Not billed, no VAT, nothing in the books. |
 | A replaced or cancelled order | The draft is **cancelled**. |
 | A paid invoice | **Issued** on the day it was paid (Mushak-6.3, output VAT) and **paid**, like any confirmed client payment: income net of VAT, in the money account you chose. |
@@ -31,7 +31,7 @@ what the customer saw. Credit notes still work, and that is how a refund is reco
   Off: VAT is added on top at checkout.
 - **Recharges and top-ups.** They go on a balance as they stand, so they carry no VAT, or VAT inside the amount (never on
   top: the customer would pay 115 and get 115 of credit for a recharge of 100). Off by default: ask your accountant.
-- **Foreign customers.** Mark the client *Foreign* on their profile and Envo bills them at zero rate.
+- **Foreign customers.** Set the VAT status to *Foreign* on their page under Products → Envo users, and Envo bills them at zero rate.
 - **The seller on Envo's invoices.** Envo's invoice page and PDF (also attached to its invoice and payment emails) carry
   the Enfinito logo and the company profile from Settings → Company: name, address, phone, email, website, BIN, TIN and
   trade licence, laid out like this CRM's invoice print.

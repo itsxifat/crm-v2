@@ -15,6 +15,7 @@ import { plFilter } from '@/lib/finance/ledger'
 import { financeScope } from '@/lib/finance/scope'
 import { plEffect, PL_SELECT } from '@/app/api/accounts/_lib/pl'
 import { readUnitParam, unitFilter, rowsInView, invoicesInView } from '@/app/api/accounts/_lib/unitScope'
+import { customersOnly } from '@/lib/products/catalog'
 
 const MONTH_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 
@@ -159,8 +160,9 @@ export async function GET(request) {
         ],
       })),
 
-      skip(dash && can.clients, () => Client.countDocuments()),
-      skip(dash && can.clients, () => Client.countDocuments({ createdAt: { $gte: thisMonthStart } })),
+      // Customers only — product users (Envo, NCOM accounts) are counted under their product.
+      skip(dash && can.clients, () => Client.countDocuments(customersOnly())),
+      skip(dash && can.clients, () => Client.countDocuments({ ...customersOnly(), createdAt: { $gte: thisMonthStart } })),
 
       skip(dash && can.tasks, () => Task.countDocuments({ ...taskFilter, status: { $in: ['TODO', 'IN_PROGRESS', 'IN_REVIEW'] } })),
       skip(dash && can.tasks, () => Task.countDocuments({ ...taskFilter, status: { $in: ['TODO', 'IN_PROGRESS'] }, dueDate: { $lt: now } })),

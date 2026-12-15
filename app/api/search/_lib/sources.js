@@ -21,6 +21,7 @@ import { getConfig } from '@/lib/getConfig'
 import { financeScope } from '@/lib/finance/scope'
 import { rowInScope } from '@/app/api/accounts/_lib/unitScope'
 import { getOwnEmployeeId } from '@/lib/leadAccess'
+import { PRODUCT_LIST, PRODUCT_USER, customersOnly } from '@/lib/products/catalog'
 
 const CAP = 3000
 
@@ -285,7 +286,8 @@ const clients = {
   type: 'CLIENT',
   can: (s) => canDo(s, 'sales.customers.view'),
   async load(ctx) {
-    const rows = await Client.find({})
+    // Customers only: Envo / NCOM accounts are their product's users (productUsers below).
+    const rows = await Client.find(customersOnly())
       .select('company contactPerson clientCode userId companyEmail companyPhone city industry status createdAt')
       .sort({ createdAt: -1 }).limit(CAP).lean()
     const users = await ctx.users()
@@ -303,6 +305,36 @@ const clients = {
           ...contact(ctx, c.companyEmail, c.companyPhone, owner?.email, owner?.phone), ['Customer client', 0.5],
         ],
       }
+    })
+  },
+}
+
+// Users of our products (Envo accounts, NCOM workspaces) — managed under Products.
+const productUsers = {
+  type: 'PRODUCT_USER',
+  can: (s) => canDo(s, 'sales.customers.view'),
+  async load(ctx) {
+    const rows = await Client.find({ kind: PRODUCT_USER })
+      .select(`company contactPerson clientCode userId companyEmail companyPhone createdAt ${PRODUCT_LIST.map(p => p.idField).join(' ')}`)
+      .sort({ createdAt: -1 }).limit(CAP).lean()
+    const users = await ctx.users()
+    return rows.flatMap(c => {
+      const product = PRODUCT_LIST.find(p => c[p.idField] !== null && c[p.idField] !== undefined)
+      if (!product) return []
+      const owner = users.get(idStr(c.userId))
+      const accountNo = c[product.idField]
+      return [{
+        type: 'PRODUCT_USER', id: String(c._id),
+        title: c.company || c.contactPerson || owner?.name || `${product.label} ${product.customerNoun} ${accountNo}`,
+        subtitle: join(`${product.label} user`, `${product.customerNoun} #${accountNo}`),
+        href: `/admin/products/${product.key}/users/${c._id}`,
+        at: c.createdAt,
+        fields: [
+          [c.company, 1], [c.contactPerson, 1], [owner?.name, 0.9], [String(accountNo), 0.9], [c.clientCode, 0.8],
+          ...contact(ctx, c.companyEmail, c.companyPhone, owner?.email && !/\.invalid$/i.test(owner.email) ? owner.email : null, owner?.phone),
+          [`${product.label} user`, 0.66], [`${product.label} users`, 0.66], ['product user', 0.6],
+        ],
+      }]
     })
   },
 }
@@ -495,6 +527,6 @@ const moneyAccounts = {
 }
 
 export const SOURCES = [
-  expenses, transactions, invoices, combinedInvoices, quotations, projects, clients, leads, tasks,
+  expenses, transactions, invoices, combinedInvoices, quotations, projects, clients, productUsers, leads, tasks,
   employees, freelancers, vendors, purchaseBills, assets, moneyAccounts,
 ]

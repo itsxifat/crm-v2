@@ -27,6 +27,7 @@ import CallButton from '@/components/telephony/CallButton'
 import CallLogList from '@/components/telephony/CallLogList'
 import { BIN_REGEX, normalizeBin } from '@/lib/tax/catalog'
 import { isVatQuotation } from '@/lib/quotation'
+import { isProductUser, clientHref } from '@/lib/products/catalog'
 
 const VAT_REG_LABELS = {
   REGISTERED:   'VAT registered',
@@ -171,6 +172,8 @@ export default function ClientDetailPage() {
       ])
       const json = await clientRes.json()
       if (!clientRes.ok) throw new Error(json.error)
+      // An Envo / NCOM account is managed as a user of its product, not as a customer.
+      if (isProductUser(json.data)) { router.replace(clientHref(json.data)); return }
       setData(json.data)
       if (quotRes.ok) {
         const quotJson = await quotRes.json()
@@ -242,7 +245,7 @@ export default function ClientDetailPage() {
     )
   }
 
-  const { userId: user, projects = [], invoices = [], documents = [], agreements = [], linkedClients = [], totalRevenue, outstandingBalance, activeProjectCount, kyc } = data
+  const { userId: user, projects = [], invoices = [], documents = [], agreements = [], linkedClients = [], productAccounts = [], totalRevenue, outstandingBalance, activeProjectCount, kyc } = data
   const callName = data.clientType === 'COMPANY' && data.company ? data.company : user?.name
   const kycStatus = kyc?.status ?? 'NOT_SUBMITTED'
   const isActive  = data.isActive !== false && user?.isActive !== false
@@ -293,6 +296,13 @@ export default function ClientDetailPage() {
                     {linkedClients.length} linked {linkedClients.length === 1 ? 'company' : 'companies'}
                   </span>
                 )}
+                {/* Accounts this person holds in our products (Envo, NCOM) — managed as their users. */}
+                {productAccounts.map(a => (
+                  <Link key={a.id} href={a.href}
+                    className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-inset ring-sky-200 hover:bg-sky-100">
+                    {a.isSelf ? 'Also uses' : 'Uses'} {a.productLabel} · {a.noun} #{a.accountId}{!a.isSelf && a.name ? ` · ${a.name}` : ''}
+                  </Link>
+                ))}
               </div>
             </div>
           </div>

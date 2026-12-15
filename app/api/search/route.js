@@ -22,6 +22,7 @@ const TYPE_WORDS = {
   QUOTATION:        ['quotation', 'quotations', 'quote', 'estimate'],
   PROJECT:          ['project', 'projects'],
   CLIENT:           ['customer', 'customers', 'client', 'clients'],
+  PRODUCT_USER:     ['user', 'users', 'account', 'accounts', 'envo', 'ncom', 'workspace'],
   LEAD:             ['lead', 'leads'],
   TASK:             ['task', 'tasks', 'todo'],
   EMPLOYEE:         ['employee', 'employees', 'staff'],

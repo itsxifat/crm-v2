@@ -11,6 +11,7 @@ import { isValidObjectId } from '@/lib/objectId'
 import { ACTIVE_PROJECT_STATUSES, sumInvoiceMoneyBDT } from '@/lib/clientStats'
 import { BIN_REGEX, TIN_REGEX, normalizeBin } from '@/lib/tax/catalog'
 import { syncSoon } from '@/lib/encloud/sync'
+import { PRODUCT_USER, productOfClient, clientHref } from '@/lib/products/catalog'
 import { z } from 'zod'
 
 // Client fields editable through PUT. Everything else (userId, clientCode,
@@ -65,11 +66,22 @@ export async function GET(request, { params }) {
 
     if (!client) return NextResponse.json({ error: 'Client not found' }, { status: 404 })
 
-    // Linked companies — all other Client records sharing the same userId
-    const linkedClients = await Client.find({
+    // Linked companies — all other Client records sharing the same userId. The person's
+    // accounts in our products (Envo, NCOM) are not companies: they are listed apart,
+    // with this record's own account when it is a customer who also uses a product.
+    const sameOwner = await Client.find({
       userId:  client.userId._id,
       _id:     { $ne: client._id },
-    }).select('id clientCode clientType company industry priority createdAt').lean()
+    }).select('id clientCode clientType company industry priority createdAt kind envoId ncomId').lean()
+    const linkedClients = sameOwner.filter(c => c.kind !== PRODUCT_USER)
+    const productAccounts = [client.toObject(), ...sameOwner]
+      .map(c => ({ c, p: productOfClient(c) }))
+      .filter(({ p }) => p)
+      .map(({ c, p }) => ({
+        id: String(c._id), product: p.key, productLabel: p.label, noun: p.customerNoun, accountId: c[p.idField],
+        name: c.company ?? null, isSelf: String(c._id) === String(client._id),
+        href: clientHref(c.kind === PRODUCT_USER ? c : { ...c, kind: PRODUCT_USER }),
+      }))
 
     const [projects, invoices, documents, agreements] = await Promise.all([
       Project.find({ clientId: params.id }).sort({ createdAt: -1 }),
@@ -85,6 +97,7 @@ export async function GET(request, { params }) {
     const payload = maskDoc(session, {
       ...client.toJSON(),
       linkedClients,
+      productAccounts,
       projects:   projects.map(p => p.toJSON()),
       invoices:   invoices.map(i => i.toJSON()),
       documents:  documents.map(d => d.toJSON()),

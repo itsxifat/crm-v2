@@ -18,6 +18,7 @@ import { isValidObjectId } from '@/lib/objectId'
 import { ACTIVE_PROJECT_STATUSES, OUTSTANDING_INVOICE_STATUSES, INVOICE_MONEY_FIELDS, sumInvoiceMoneyBDT } from '@/lib/clientStats'
 import { BIN_REGEX, TIN_REGEX, normalizeBin } from '@/lib/tax/catalog'
 import { syncSoon } from '@/lib/encloud/sync'
+import { PRODUCT_USER, customersOnly } from '@/lib/products/catalog'
 import { z } from 'zod'
 
 // ── Tax identity (BIN / e-TIN / VAT status / withholding behaviour) ──────────
@@ -43,7 +44,8 @@ const clientTaxSchema = z.object({
   taxNotes:            z.preprocess(blankToNull, z.string().max(2000).nullable().optional()),
 })
 
-// GET /api/clients
+// GET /api/clients — the CRM's own customers. Accounts of our products (Envo, NCOM)
+// are product users, listed under Products (GET /api/product-users), never here.
 export async function GET(request) {
   try {
     const session = await getServerSession(authOptions)
@@ -61,7 +63,7 @@ export async function GET(request) {
     const clientType = searchParams.get('clientType')
     const skip     = (page - 1) * limit
 
-    let filter = {}
+    let filter = customersOnly()
     if (priority)   filter.priority     = priority
     if (kycStatus)  filter['kyc.status'] = kycStatus
     if (clientType) filter.clientType   = clientType
@@ -116,9 +118,11 @@ export async function GET(request) {
       }
     })
 
+    // Customers only: product users' bills are their product's revenue (Products → users).
+    const productUserIds = await Client.distinct('_id', { kind: PRODUCT_USER })
     const [totalClients, moneyInvoices, activeProjectCount] = await Promise.all([
-      Client.countDocuments(),
-      Invoice.find({ status: { $in: ['PAID', ...OUTSTANDING_INVOICE_STATUSES] } }).select(INVOICE_MONEY_FIELDS).lean(),
+      Client.countDocuments(customersOnly()),
+      Invoice.find({ status: { $in: ['PAID', ...OUTSTANDING_INVOICE_STATUSES] }, clientId: { $nin: productUserIds } }).select(INVOICE_MONEY_FIELDS).lean(),
       Project.countDocuments({ status: { $in: ACTIVE_PROJECT_STATUSES } }),
     ])
     const globalMoney = sumInvoiceMoneyBDT(moneyInvoices)

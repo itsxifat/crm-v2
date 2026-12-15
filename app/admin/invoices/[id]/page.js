@@ -34,7 +34,7 @@ import { isVatInvoice, taxableValueOf, invoiceVatLabel } from '@/lib/invoiceTota
 import { VAT_TREATMENTS, CREDIT_NOTE_REASONS, BUYER_BIN_THRESHOLD } from '@/lib/tax/catalog'
 import { formatMoney } from '@/lib/currencies'
 import { cn } from '@/lib/utils'
-import { productOwning } from '@/lib/products/catalog'
+import { productOwning, isProductUser, partyLabel, clientHref } from '@/lib/products/catalog'
 import WhatsAppPanel from '@/components/whatsapp/WhatsAppPanel'
 
 const fmt     = (n) => `৳ ${(n ?? 0).toLocaleString('en-BD', { minimumFractionDigits: 2 })}`
@@ -883,7 +883,18 @@ export default function InvoiceDetailPage() {
         backLabel="Invoices"
         title={invoice.invoiceNumber}
         meta={<Badge variant={s.variant} dot>{s.label}</Badge>}
-        description={<>{invoice.clientId?.userId?.name} {invoice.clientId?.company ? `· ${invoice.clientId.company}` : ''}</>}
+        description={invoice.clientId ? (
+          isProductUser(invoice.clientId) ? (
+            // An Envo / NCOM account: a user of that product, not a customer.
+            <Link href={clientHref(invoice.clientId)} className="underline-offset-4 hover:underline">
+              {invoice.clientId.company || invoice.clientId.userId?.name} · {partyLabel(invoice.clientId)}
+            </Link>
+          ) : (
+            <Link href={clientHref(invoice.clientId)} className="underline-offset-4 hover:underline">
+              {invoice.clientId.userId?.name} {invoice.clientId.company ? `· ${invoice.clientId.company}` : ''}
+            </Link>
+          )
+        ) : null}
         actions={
           <>
             {!fromProduct && invoice.status === 'DRAFT' && (

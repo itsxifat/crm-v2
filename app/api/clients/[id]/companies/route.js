@@ -25,7 +25,8 @@ export async function GET(_, { params }) {
     const customer = await Client.findById(params.id).select('userId').lean()
     if (!customer) return NextResponse.json({ error: 'Customer not found' }, { status: 404 })
 
-    const companies = await getMyCompanies(customer.userId)
+    // A product account the person holds (Envo, NCOM) is not one of their companies.
+    const companies = (await getMyCompanies(customer.userId)).filter(c => c.kind !== 'PRODUCT_USER')
 
     return NextResponse.json({
       ownerUserId: customer.userId.toString(),

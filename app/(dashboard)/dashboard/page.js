@@ -40,7 +40,7 @@ async function getDashboardStats() {
   ] = await Promise.all([
     Lead.countDocuments(),
     Project.countDocuments({ status: { $in: ['PLANNING', 'IN_PROGRESS'] } }),
-    Client.countDocuments(),
+    Client.countDocuments({ kind: { $ne: 'PRODUCT_USER' } }),
     Invoice.countDocuments({ status: 'SENT' }),
     Invoice.countDocuments({ status: 'OVERDUE' }),
     Lead.find().sort({ createdAt: -1 }).limit(5).lean(),
