@@ -267,7 +267,8 @@ export async function PATCH(request, { params }) {
           cashBDT:        bdt,
           withholding:    w,
           date:           paymentDate,
-          paidAt:         now,
+          // The invoice is paid on the day the money came in, not the day this is confirmed.
+          paidAt:         paymentDate,
           accountId:      accountRef,
           channel:        body.channel || null,
           cheque:         body.cheque || null,

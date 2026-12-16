@@ -9,7 +9,8 @@ import { logActivity } from '@/lib/logActivity'
 import { isValidCurrency, BASE_CURRENCY, formatMoney } from '@/lib/currencies'
 import { isValidObjectId } from '@/lib/objectId'
 import { dhakaDayKey } from '@/lib/dhakaTime'
-import { assertBooksOpen, requireAccountIfLive } from '@/lib/finance/settings'
+import { assertBooksOpen, assertTaxOpen, requireAccountIfLive } from '@/lib/finance/settings'
+import { movePaymentRecords } from '@/lib/finance/paymentDates'
 import {
   getAccountBalances, computeAccountAmount, accountAmountOf, channelFromPaymentMethod, normalizeChannel,
 } from '@/lib/finance/ledger'
@@ -61,6 +62,8 @@ const updateSchema = z.object({
   // Business unit (venture / product / Company): re-tagged under the rules of
   // planRetag below, never cleared (an empty value leaves it as it is).
   unit:             optStr(80),
+  // Why the date was changed ("bank statement shows 12 Sep") — audit log only.
+  dateNote:         optStr(300),
 })
 
 // Fields that drive side effects on linked records (invoice paidAmount/status,
@@ -188,7 +191,7 @@ export async function PUT(request, { params }) {
     const scope = await financeScope(session)
     if (!rowInScope(scope, existing)) return fail('Not found', 404)
 
-    const { date, txnId, accountId: bodyAccountId, kind: bodyKind, channel: bodyChannel, cheque: bodyCheque, unit: bodyUnit, ...rest } = parsed.data
+    const { date, txnId, accountId: bodyAccountId, kind: bodyKind, channel: bodyChannel, cheque: bodyCheque, unit: bodyUnit, dateNote, ...rest } = parsed.data
     const existingKind = existing.kind || 'OPERATING'
 
     // Business unit: its own rules (planRetag), not the field locks below.
@@ -210,21 +213,15 @@ export async function PUT(request, { params }) {
     }
 
     // Date: compared as Dhaka calendar days, so re-sending the same day is a no-op.
-    // The edit form pre-fills the day as `date.slice(0, 10)` of the stored ISO
-    // string — the UTC day. For rows stored at Dhaka midnight / evening (transfers,
-    // back-dated expense payments, movements: 18:00–23:59 UTC) that is the PREVIOUS
-    // Dhaka day; echoing it back unchanged must not move the entry a day earlier.
+    // Every form sends the Dhaka day (the edit form pre-fills dayKeyOf(tx.date)). The
+    // UTC day of the stored instant is NOT treated as "unchanged": for a row stamped
+    // 00:00–05:59 in Dhaka it is the previous Dhaka day — often exactly the day the
+    // money moved (an old expense clicked Paid at 01:59 for a purchase the day before).
     let txDate
     if (date) {
       txDate = parseBusinessDate(date)
       if (!txDate) return fail('Invalid date', 422)
-      if (existing.date) {
-        const stored = new Date(existing.date)
-        const sent = String(date).trim()
-        const echoedUtcDay = /^\d{4}-\d{2}-\d{2}$/.test(sent) && !Number.isNaN(stored.getTime()) &&
-          stored.toISOString().slice(0, 10) === sent
-        if (sameBusinessDay(txDate, stored) || echoedUtcDay) txDate = undefined
-      }
+      if (existing.date && sameBusinessDay(txDate, new Date(existing.date))) txDate = undefined
       // Money cannot move on a day that has not happened yet (Asia/Dhaka) — a
       // future row would sit in today's balances. Only checked when the date moves.
       if (txDate && dhakaDayKey(txDate) > dhakaDayKey(new Date())) {
@@ -348,6 +345,16 @@ export async function PUT(request, { params }) {
     if (changedKeys.includes('date')) {
       const lockedNew = await assertBooksOpen(finalDate)
       if (lockedNew) return fail(`${lockedNew} — the entry cannot be moved into a locked period.`, 409, { code: 'BOOKS_LOCKED' })
+      // A receipt with VAT / SD carved out (or VDS / TDS) counts in the VAT return of
+      // its month: it cannot leave or enter a filed tax period.
+      const t = existing.tax
+      if (t && ['vatBDT', 'sdBDT', 'vdsBDT', 'tdsBDT'].some(k => Number(t[k]) > 0)) {
+        const taxOld = await assertTaxOpen(existing.date)
+        const taxNew = taxOld ? null : await assertTaxOpen(finalDate)
+        if (taxOld || taxNew) {
+          return fail(`${taxOld || taxNew} — this entry carries VAT / tax withheld, so it cannot be moved ${taxOld ? 'out of' : 'into'} that period.`, 409, { code: 'TAX_LOCKED' })
+        }
+      }
     }
 
     // ── Money account & account amount ──
@@ -435,23 +442,17 @@ export async function PUT(request, { params }) {
       await Transaction.updateMany({ _id: { $in: pairedRetagged.map(r => r._id) } }, { $set: { unit: unitTarget }, $unset: { unitSplits: 1 } })
     }
 
-    // An expense payment's row carries the day the money left: its expense's
-    // payment date (vouchers, the paid lists) moves with it.
-    let paidAtMoved = null
-    if (linkedExpense && changedKeys.includes('date')) {
-      const before = await ProjectExpense.findOneAndUpdate(
-        { _id: existing.reference, accountsTransactionId: existing._id },
-        { $set: { paidAt: update.date } },
-      ).select('paidAt').lean()
-      if (before) paidAtMoved = { from: before.paidAt ? new Date(before.paidAt).toISOString() : null, to: new Date(update.date).toISOString() }
-    }
+    // A payment's row carries the day the money moved: the records that repeat that
+    // day (expense paidAt, the client payment's date, the invoice's paid date, the
+    // freelancer / payout "Paid ·" date) move with it (lib/finance/paymentDates.js).
+    const datesMoved = changedKeys.includes('date') ? await movePaymentRecords(existing, update.date) : {}
 
     // Audit a before/after diff of the fields that actually changed.
-    const diff = {}
-    if (paidAtMoved) diff.expensePaidAt = paidAtMoved
+    const diff = { ...datesMoved }
     for (const k of changedKeys) {
       if (k === 'date') {
         diff.date = { from: existing.date ? new Date(existing.date).toISOString() : null, to: new Date(update.date).toISOString() }
+        if (dateNote?.trim()) diff.reason = dateNote.trim()
       } else {
         diff[k] = { from: existing[k] ?? null, to: update[k] ?? null }
       }
@@ -478,7 +479,8 @@ export async function PUT(request, { params }) {
       request,
     })
 
-    return NextResponse.json({ data: transaction })
+    // `moved`: the linked records whose date followed (expense, client payment, invoice…).
+    return NextResponse.json({ data: transaction, moved: datesMoved })
   } catch (err) {
     const mapped = httpErrorPayload(err)
     if (mapped) return NextResponse.json(mapped.body, { status: mapped.status })

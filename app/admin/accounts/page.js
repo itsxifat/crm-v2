@@ -6,7 +6,7 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import {
   AlertCircle, Plus, Pencil, X, Loader2, CheckCircle2, XCircle,
   Paperclip, ExternalLink, ArrowUpRight, ArrowDownRight, FileText as FileTextIcon, ChevronLeft, Printer,
-  Landmark, Receipt, ChevronDown, ChevronRight, AlertTriangle, Info, RotateCcw, ArrowLeftRight, Tag,
+  Landmark, Receipt, ChevronDown, ChevronRight, AlertTriangle, Info, RotateCcw, ArrowLeftRight, Tag, CalendarClock,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useForm, Controller } from 'react-hook-form'
@@ -2663,6 +2663,187 @@ function ChangeUnitModal({ tx, onClose, onDone }) {
   )
 }
 
+// ─── Change paid / received date ──────────────────────────────────────────────
+// Puts a payment on the day the money actually moved. The ledger row moves (and with
+// it the statements, P&L and reports), and so do the records repeating that day:
+// the expense's paid date and voucher, the client payment's date, the invoice's paid
+// date, the freelancer / payout "Paid ·" date (PUT /api/transactions/[id] { date }).
+// GET …/payment-record lists the dates on file so the right one is one click.
+
+const fmtWhen = (d) => d
+  ? new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Dhaka' })
+  : '—'
+
+function PaymentDateModal({ tx, onClose, onDone }) {
+  const id        = tx.id ?? tx._id
+  const isIncome  = tx.type === 'INCOME'
+  const current   = dayKeyOf(tx.date)
+  const [info,    setInfo]    = useState(null)
+  const [loadErr, setLoadErr] = useState(null)
+  const [day,     setDay]     = useState(current)
+  const [note,    setNote]    = useState('')
+  const [saving,  setSaving]  = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    fetch(`/api/transactions/${id}/payment-record`)
+      .then(async r => {
+        const j = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(apiErrorMessage(j, 'Could not load this entry'))
+        return j.data
+      })
+      .then(d => { if (alive) setInfo(d) })
+      .catch(err => { if (alive) setLoadErr(err.message) })
+    return () => { alive = false }
+  }, [id])
+
+  const today     = dhakaDayKey()
+  const yesterday = dhakaDayKey(new Date(Date.now() - 24 * 60 * 60 * 1000))
+  const changed   = !!day && day !== current
+  const future    = !!day && day > today
+  const blocked   = info && !info.canChange
+
+  // One-click days: the dates people entered, then today / yesterday.
+  const picks = []
+  const addPick = (d, label) => {
+    const k = dayKeyOf(d)
+    if (k && k <= today && !picks.some(p => p.day === k)) picks.push({ day: k, label })
+  }
+  if (info?.expense?.date)        addPick(info.expense.date, 'Expense date')
+  if (info?.payment?.paymentDate) addPick(info.payment.paymentDate, 'Payment date entered')
+  addPick(today, 'Today')
+  addPick(yesterday, 'Yesterday')
+
+  const facts = []
+  if (info?.expense) {
+    facts.push(['Expense', [info.expense.expenseId, info.expense.title].filter(Boolean).join(' · ') || '—'])
+    facts.push(['Expense date', fmtDate(info.expense.date)])
+    facts.push(['Requested', fmtWhen(info.expense.createdAt)])
+    facts.push(['Marked paid', fmtWhen(info.expense.paidAt)])
+  }
+  if (info?.payment) {
+    facts.push(['Payment date entered', fmtDate(info.payment.paymentDate)])
+    facts.push(['Requested', fmtWhen(info.payment.createdAt)])
+    if (info.payment.confirmedAt) facts.push(['Confirmed', fmtWhen(info.payment.confirmedAt)])
+  }
+  if (info?.invoice) {
+    facts.push(['Invoice', [
+      info.invoice.invoiceNumber,
+      info.invoice.issueDate && `issued ${fmtDate(info.invoice.issueDate)}`,
+      info.invoice.dueDate && `due ${fmtDate(info.invoice.dueDate)}`,
+      info.invoice.status === 'PAID' && info.invoice.paidAt && `paid ${fmtDate(info.invoice.paidAt)}`,
+    ].filter(Boolean).join(' · ')])
+  }
+
+  async function submit() {
+    if (!changed) return
+    if (future) { toast.error('The date cannot be in the future'); return }
+    setSaving(true)
+    try {
+      const res  = await fetch(`/api/transactions/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: day, ...(note.trim() && { dateNote: note.trim() }) }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(apiErrorMessage(json, 'The date could not be changed'))
+      if (dayKeyOf(json.data?.date) !== day) throw new Error('The date was not changed — reload the page and try again')
+      const m = json.moved ?? {}
+      const also = [
+        m.expensePaidAt && 'the expense & voucher',
+        m.paymentDate && 'the payment record',
+        m.invoicePaidAt && 'the invoice’s paid date',
+        (m.freelancerPaidAt || m.payoutPaidAt) && 'the freelancer’s payment',
+      ].filter(Boolean)
+      toast.success(`${isIncome ? 'Received' : 'Paid'} on ${fmtDate(day)}${also.length ? ` — ${also.join(', ')} moved too` : ''}`)
+      invalidateMoneyAccounts()
+      onDone()
+      onClose()
+    } catch (err) {
+      toast.error(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <DialogShell
+      title={isIncome ? 'Change received date' : 'Change paid date'}
+      description={`The day the money ${isIncome ? 'came in' : 'left'}, as the bank / cash statement shows it. Statements, P&L and reports follow.`}
+      onClose={onClose}
+      className="max-w-lg"
+      footer={<>
+        <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+        <Button onClick={submit} disabled={saving || !changed || future || !!blocked || !info}>
+          {saving ? <Loader2 className="animate-spin" /> : <CalendarClock />} Save date
+        </Button>
+      </>}
+    >
+      <div className="space-y-4">
+        <div className="space-y-1 rounded-lg bg-gray-50 p-4">
+          <p className="text-sm font-semibold text-gray-900">{tx.description || tx.category}</p>
+          <p className="text-xs text-muted-foreground">{[tx.txnId, tx.category].filter(Boolean).join(' · ')}</p>
+          <p className="text-sm font-semibold text-gray-900 tabular-nums">
+            {isIncome ? '+' : '-'}{formatCurrency(tx.amount, tx.currency)}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Now {isIncome ? 'received' : 'paid'} on <span className="font-medium text-gray-700">{fmtDate(tx.date)}</span>
+          </p>
+        </div>
+
+        {loadErr && (
+          <p className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-700">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" /><span>{loadErr}</span>
+          </p>
+        )}
+        {!info && !loadErr && <LoadingSpinner className="h-16" />}
+
+        {facts.length > 0 && (
+          <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1 text-[13px]">
+            {facts.map(([k, v]) => (
+              <Fragment key={k}>
+                <dt className="text-muted-foreground">{k}</dt>
+                <dd className="text-gray-900 tabular-nums">{v}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        )}
+
+        {blocked ? (
+          <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-800">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" /><span>{info.reason}</span>
+          </p>
+        ) : info && (
+          <>
+            <div>
+              <Label required>{isIncome ? 'Received on' : 'Paid on'}</Label>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <div className="w-52">
+                  <DatePicker value={day || null} onChange={v => setDay(v ?? '')} placeholder="Choose a date" />
+                </div>
+                {picks.map(p => (
+                  <button key={p.day} type="button" onClick={() => setDay(p.day)} aria-pressed={day === p.day}
+                    title={fmtDate(p.day)}
+                    className={cn('h-9 rounded-lg border px-3 text-[13px] font-medium transition-colors',
+                      day === p.day ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50')}>
+                    {p.label}{p.label === 'Today' || p.label === 'Yesterday' ? '' : ` · ${fmtDate(p.day)}`}
+                  </button>
+                ))}
+              </div>
+              {future && <p className="mt-1.5 text-xs text-red-600">The date cannot be in the future.</p>}
+            </div>
+            <div>
+              <Label>Note <span className="font-normal text-muted-foreground">(optional, kept in the activity log)</span></Label>
+              <Input value={note} onChange={e => setNote(e.target.value)} maxLength={300}
+                placeholder={isIncome ? 'e.g. Bank statement shows it on this day' : 'e.g. Paid in cash on the day of purchase'} />
+            </div>
+          </>
+        )}
+      </div>
+    </DialogShell>
+  )
+}
+
 // ─── Ventures & products tab ──────────────────────────────────────────────────
 // GET /api/accounts/units-report?from&to: one row per venture, product, Company /
 // shared and Unassigned with the P&L figures (accounts/_lib/pl.js rules), the
@@ -3266,6 +3447,7 @@ function AccountsContent() {
   const [txUnit,    setTxUnit]    = useState(() => unitParam ?? '')   // '' all · UNASSIGNED · a unit value
   const [txExpanded, setTxExpanded] = useState(null)   // id of the row showing its tax / P&L breakdown
   const [changingUnitTx, setChangingUnitTx] = useState(null)   // row → ChangeUnitModal
+  const [datingTx,       setDatingTx]       = useState(null)   // row → PaymentDateModal
   const [txPage,    setTxPage]    = useState(1)
   const [period,    setPeriod]    = useState('month')
   const [startDate, setStartDate] = useState(() => {
@@ -3841,7 +4023,10 @@ function AccountsContent() {
                         canDo(session, 'finance.payments.confirm')
                       // Only P&L rows count in the venture / product reports (the rest are Company).
                       const retaggable = !nonPl && canDo(session, 'finance.transactions.update')
+                      // The day the money moved (the linked expense / payment / invoice follow).
+                      const datable = editable && canDo(session, 'finance.transactions.update')
                       const rowActions = [
+                        datable && { label: tx.type === 'INCOME' ? 'Change received date' : 'Change paid date', icon: CalendarClock, onClick: () => setDatingTx(tx) },
                         editable && { label: 'Edit transaction', icon: Pencil, onClick: () => { setEditingTx(tx); setModalOpen(true) } },
                         retaggable && { label: 'Change venture / product', icon: Tag, onClick: () => setChangingUnitTx(tx) },
                         reversible && { label: 'Reverse receipt', icon: RotateCcw, danger: true, onClick: () => setReversingTx(tx) },
@@ -4512,6 +4697,14 @@ function AccountsContent() {
           tx={changingUnitTx}
           onClose={() => setChangingUnitTx(null)}
           onDone={() => loadTransactions()}
+        />
+      )}
+
+      {datingTx && (
+        <PaymentDateModal
+          tx={datingTx}
+          onClose={() => setDatingTx(null)}
+          onDone={() => { loadTransactions(); loadSummary(); loadPaymentRequests() }}
         />
       )}
 
