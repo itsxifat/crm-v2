@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
-import { Comment } from '@/models'
+import { Comment, Task } from '@/models'
+import { taskCommented } from '@/lib/mobile/events'
 import { canAccessTask, isStaff } from '@/lib/taskAccess'
 import { z } from 'zod'
 
@@ -64,6 +65,8 @@ export async function POST(request, { params }) {
     }).save()
 
     await comment.populate({ path: 'authorId', select: 'id name avatar role' })
+
+    taskCommented(await Task.findById(params.id).select('title assignedEmployeeId').lean(), comment.content, session)
 
     return NextResponse.json({ data: comment }, { status: 201 })
   } catch (err) {

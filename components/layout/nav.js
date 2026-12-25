@@ -5,7 +5,7 @@ import {
   KeyRound, LineChart, Scale, Calculator, FileSpreadsheet, BookOpen, FileCheck, FileMinus, ListChecks,
   Package, PackageCheck, Laptop, ShoppingCart, Boxes, ClipboardCheck, BarChart3, SlidersHorizontal,
   Mail, MessageCircle, CreditCard, ShieldAlert, Plus, AtSign, PenSquare, CalendarRange,
-  PhoneCall,
+  PhoneCall, Smartphone,
 } from 'lucide-react'
 import { canDo } from '@/lib/rbac'
 
@@ -115,6 +115,7 @@ export const NAV = [
       { href: '/admin/config',        label: 'Configuration', keywords: 'settings setup', icon: Settings2, permission: 'system.config.view' },
       { href: '/admin/activity-logs', label: 'Activity logs', icon: Activity,  permission: 'system.logs.view' },
       { href: '/admin/mail/accounts', label: 'Mail accounts', icon: AtSign,    permission: 'mail.manage' },
+      { href: '/admin/push',          label: 'Push notifications', keywords: 'mobile app phone announcement send', icon: Smartphone, permission: 'system.push.send' },
     ],
   },
 ]

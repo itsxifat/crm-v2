@@ -2,6 +2,8 @@ import Image from 'next/image'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
+import { cookies } from 'next/headers'
+import { APP_VIEW_COOKIE } from '@/lib/mobile/appView'
 import VendorSidebar, { VendorMobileNav } from './VendorSidebar'
 
 export const metadata = { title: 'Vendor Portal' }
@@ -11,6 +13,9 @@ export default async function VendorLayout({ children }) {
   if (!session || session.user.role !== 'VENDOR') {
     redirect('/login')
   }
+
+  // Opened inside the mobile app, which has its own menu and header.
+  if (cookies().has(APP_VIEW_COOKIE)) return <main className="min-h-screen bg-white p-4">{children}</main>
 
   return (
     <div className="flex h-screen overflow-hidden bg-sidebar">

@@ -170,7 +170,7 @@ export async function POST(request) {
         title:   'New task assigned',
         message: `"${task.title}" in project ${task.projectId?.name ?? '—'}`,
         type:    'TASK',
-        link:    `/admin/tasks`,
+        link:    `/admin/tasks?task=${task._id}`,
       })
     }
 

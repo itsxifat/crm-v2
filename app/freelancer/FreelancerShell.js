@@ -4,8 +4,11 @@ import { useState } from 'react'
 import FreelancerSidebar from './FreelancerSidebar'
 import FreelancerHeader from './FreelancerHeader'
 
-export default function FreelancerShell({ user, portalType, children }) {
+export default function FreelancerShell({ user, portalType, appView = false, children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+
+  // Opened inside the mobile app, which has its own menu and header.
+  if (appView) return <main className="min-h-screen bg-white p-4">{children}</main>
 
   return (
     <div className="flex h-screen overflow-hidden bg-sidebar">

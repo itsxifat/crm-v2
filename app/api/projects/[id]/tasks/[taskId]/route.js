@@ -85,7 +85,7 @@ export async function PUT(request, { params }) {
           title:   'Task assigned to you',
           message: `You've been assigned "${task.title}". Review and accept it.`,
           type:    'TASK',
-          link:    '/admin/tasks',
+          link:    `/admin/tasks?task=${task._id}`,
         }).catch(() => {})
       }
     }

@@ -1,4 +1,4 @@
-import { getToken } from 'next-auth/jwt'
+import { getToken, decode } from 'next-auth/jwt'
 import { NextResponse } from 'next/server'
 import { clientIpFromHeaders } from '@/lib/clientIp'
 import { phoneWsOrigins } from '@/lib/telephony/csp'
@@ -144,10 +144,31 @@ function hasAccess(role, pathname) {
   return (ROLE_ROUTES[role] || []).some(r => pathname.startsWith(r))
 }
 
+// ── Mobile app sessions ───────────────────────────────────────────────────────
+// The Android app sends its session JWT (lib/mobile/tokens.js) as `Authorization:
+// Bearer` on API calls. Routes read the session from the cookie, so a valid bearer
+// token is handed on as that cookie — and replaces any cookie the phone also sent.
+const SESSION_COOKIE = (process.env.NEXTAUTH_URL || '').startsWith('https://')
+  ? '__Secure-next-auth.session-token'
+  : 'next-auth.session-token'
+
+async function readBearer(req) {
+  const header = req.headers.get('authorization') || ''
+  if (!req.nextUrl.pathname.startsWith('/api/') || !header.startsWith('Bearer ')) return null
+  const jwt   = header.slice(7).trim()
+  const token = await decode({ token: jwt, secret: process.env.NEXTAUTH_SECRET }).catch(() => null)
+  // Only tokens issued to a phone: a browser session is not accepted this way.
+  if (!token?.mob) return { token: null, headers: null }
+  const headers = new Headers(req.headers)
+  headers.set('cookie', `${SESSION_COOKIE}=${jwt}`)
+  return { token, headers }
+}
+
 // ── Main middleware ───────────────────────────────────────────────────────────
 export default async function middleware(req) {
     const { pathname } = req.nextUrl
-    const token        = await getToken({ req, secret: process.env.NEXTAUTH_SECRET })
+    const bearer       = await readBearer(req)
+    const token        = bearer ? bearer.token : await getToken({ req, secret: process.env.NEXTAUTH_SECRET })
     const ip           = getIP(req)
     const ua           = req.headers.get('user-agent') || ''
 
@@ -188,8 +209,11 @@ export default async function middleware(req) {
       const isLoginAttempt =
         req.method === 'POST' &&
         (pathname.startsWith('/api/auth/callback/credentials') ||
-         pathname.startsWith('/api/auth/signin'))
-      const rlKey     = isLoginAttempt ? `login:${ip}` : `api:${ip}`
+         pathname.startsWith('/api/auth/signin') ||
+         pathname.startsWith('/api/mobile/auth/login'))
+      // A signed-in phone has a budget of its own: mobile networks put many phones
+      // behind one address.
+      const rlKey     = isLoginAttempt ? `login:${ip}` : bearer?.token ? `api:mob:${token.mob}` : `api:${ip}`
       const rlLimit   = isLoginAttempt ? LOGIN_RATE_LIMIT  : API_RATE_LIMIT
       const rlWindow  = isLoginAttempt ? LOGIN_RATE_WINDOW : API_RATE_WINDOW
       const rl        = checkRate(rlKey, rlLimit, rlWindow)
@@ -207,7 +231,8 @@ export default async function middleware(req) {
     // ── 3a. Public API routes (no auth, no redirect) ─────────────────────────
     // /api/pay/<token> — a customer's payment link (token-validated by the route).
     // /api/doc/<token> — an invoice / quotation opened from a WhatsApp message (token-validated).
-    const publicApiRoutes = ['/api/gain', '/api/auth/', '/api/account-recovery', '/api/freelancers/invite/', '/api/pay/', '/api/doc/', '/api/webhooks/']
+    // /api/mobile/auth/ — the app signing in and refreshing (credential / token checked there).
+    const publicApiRoutes = ['/api/gain', '/api/auth/', '/api/mobile/auth/', '/api/account-recovery', '/api/freelancers/invite/', '/api/pay/', '/api/doc/', '/api/webhooks/']
     // New-hire onboarding: GET/PATCH /api/onboarding/<token> and the upload
     // endpoint validate the onboarding token themselves. The HR-only list/create
     // (/api/onboarding) and /api/onboarding/<token>/approve are NOT public.
@@ -255,12 +280,16 @@ export default async function middleware(req) {
 
     // ── 4. Require authentication ────────────────────────────────────────────
     if (!token) {
+      // The app needs a status it can act on, not a redirect to a web page.
+      if (bearer) return blockedResponse('Unauthorised', 401)
       const loginUrl = new URL('/login', req.url)
       loginUrl.searchParams.set('callbackUrl', pathname)
       return addSecurityHeaders(NextResponse.redirect(loginUrl))
     }
 
     const role = token.role
+
+    if (bearer) return addSecurityHeaders(NextResponse.next({ request: { headers: bearer.headers } }))
 
     // Uploaded files (e.g. PDFs — images skip middleware via the matcher) are
     // served by an auth-checking route handler; don't bounce them through the

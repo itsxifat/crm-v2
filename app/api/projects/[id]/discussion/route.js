@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
+import { discussionPosted } from '@/lib/mobile/events'
 import { Project, ProjectDiscussion } from '@/models'
 import { isValidObjectId } from '@/lib/objectId'
 import { canAccessProject } from '@/lib/projectAccess'
@@ -78,6 +79,7 @@ export async function POST(request, { params }) {
     })
 
     await msg.populate('userId', 'name avatar role')
+    discussionPosted(params.id, msg.content, session)
 
     return NextResponse.json({
       data: {

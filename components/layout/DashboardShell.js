@@ -8,7 +8,7 @@ import CommandMenu from './CommandMenu'
 import { RouteGuard } from '@/components/auth/Can'
 import { cn } from '@/lib/utils'
 
-export default function DashboardShell({ children }) {
+export default function DashboardShell({ appView = false, children }) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
@@ -25,6 +25,15 @@ export default function DashboardShell({ children }) {
       try { localStorage.setItem('sidebar:collapsed', c ? '0' : '1') } catch {}
       return !c
     })
+  }
+
+  // Opened inside the mobile app, which has its own menu, header and search.
+  if (appView) {
+    return (
+      <main className={cn('bg-white', fullBleed ? 'flex h-screen flex-col overflow-hidden' : 'min-h-screen p-4')}>
+        <RouteGuard>{children}</RouteGuard>
+      </main>
+    )
   }
 
   return (

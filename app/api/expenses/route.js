@@ -3,9 +3,11 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
+import { expenseSubmitted } from '@/lib/mobile/events'
 import { ProjectExpense, Employee, Project, Vendor } from '@/models'
 import { requirePerm, canDo } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
+import { ciContains } from '@/lib/searchMatch'
 import { isValidCurrency } from '@/lib/currencies'
 import { logActivity } from '@/lib/logActivity'
 import { buildExpenseTax, payeeProfilesFor, supplierVatTypeOf, inputVatOutcomesFor } from '@/lib/expensePayment'
@@ -48,6 +50,7 @@ export async function GET(request) {
     const endDate   = searchParams.get('endDate')
     const byPaid    = searchParams.get('dateBy') === 'paid'
     const mine    = searchParams.get('mine') === 'true'
+    const search  = (searchParams.get('search') ?? '').trim()
     const skip    = (page - 1) * limit
 
     const filter = {}
@@ -86,6 +89,10 @@ export async function GET(request) {
     // Only payment-confirmers see the whole queue; everyone else sees only their own.
     const canConfirm = canDo(session, 'finance.payments.confirm')
     if (mine || !canConfirm) filter.submittedBy = session.user.id
+    if (search) {
+      const rx = ciContains(search)
+      filter.$and = [{ $or: [{ title: rx }, { expenseId: rx }, { paidToName: rx }, { notes: rx }] }]
+    }
 
     const [expenses, total] = await Promise.all([
       ProjectExpense.find(filter)
@@ -278,6 +285,7 @@ export async function POST(request) {
       submittedBy:      session.user.id,
       status:           'PENDING',
     }).save()
+    expenseSubmitted(expense, session)
 
     logActivity({
       userId:   session.user.id,

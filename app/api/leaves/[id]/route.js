@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
+import { leaveDecided } from '@/lib/mobile/events'
 import { Leave } from '@/models'
 import { requirePerm } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
@@ -48,6 +49,7 @@ export async function PATCH(request, { params }) {
     ).populate(EMP_POPULATE)
 
     if (!leave) return NextResponse.json({ error: 'This leave has already been decided' }, { status: 409 })
+    leaveDecided(leave, session)
 
     return NextResponse.json({ data: leave })
   } catch (err) {

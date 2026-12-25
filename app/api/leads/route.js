@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
+import { leadAssigned } from '@/lib/mobile/events'
 import { Lead } from '@/models'
 import { requirePerm, canDo } from '@/lib/rbac'
 import { maskList, maskDoc, LEAD_PII } from '@/lib/pii'
@@ -155,6 +156,7 @@ export async function POST(request) {
     }
 
     const lead = await new Lead(data).save()
+    if (lead.assignedToId) leadAssigned(lead, session)
 
     logActivity({
       userId:   session.user.id,

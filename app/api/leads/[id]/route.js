@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { requirePerm, canDo } from '@/lib/rbac'
 import { maskDoc, LEAD_PII, restoreMaskedValues } from '@/lib/pii'
 import connectDB from '@/lib/mongodb'
+import { leadAssigned } from '@/lib/mobile/events'
 import Lead, { LeadActivity } from '@/models/Lead'
 import Attachment from '@/models/Attachment'
 import { LEAD_ASSIGNEE_POPULATE, canAccessLead, findAccessibleLead, leadLinkSchema } from '@/lib/leadAccess'
@@ -178,6 +179,8 @@ export async function PUT(request, { params }) {
         createdByName: session.user.name ?? session.user.email ?? 'Unknown',
       }).save()
     }
+
+    if (data.assignedToId) leadAssigned(lead, session)
 
     const statusChanged = data.status && data.status !== before.status
     logActivity({

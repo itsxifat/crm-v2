@@ -3,13 +3,14 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { readFile } from 'fs/promises'
 import { authOptions } from '@/lib/auth'
+import { bearerSession } from '@/lib/mobile/http'
 import { resolveUploadPaths, UPLOAD_CONTENT_TYPES } from '@/lib/uploads'
 
 // GET /uploads/<bucket>/<uuid>.<ext> — serves user uploads (stored outside
 // public/) to signed-in users only, with a fixed Content-Type derived from the
 // whitelisted extension and a sandboxing CSP so a file can never run script.
 export async function GET(request, { params }) {
-  const session = await getServerSession(authOptions)
+  const session = (await getServerSession(authOptions)) ?? (await bearerSession(request))
   if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
 
   const resolved = resolveUploadPaths(params.path)

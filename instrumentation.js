@@ -18,6 +18,15 @@ export async function register() {
       console.error('[integrations-worker] failed to start:', err?.message || err)
     }
   }
+  // Mobile app: the morning brief and event reminders pushed to phones.
+  if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.MOBILE_WORKER !== 'off') {
+    try {
+      const { startMobileWorker } = await import('./lib/mobile/worker')
+      startMobileWorker()
+    } catch (err) {
+      console.error('[mobile-worker] failed to start:', err?.message || err)
+    }
+  }
   // WhatsApp (Meta Cloud API): queued messages and due / overdue reminders.
   if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.WHATSAPP_WORKER !== 'off') {
     try {

@@ -147,7 +147,7 @@ export async function POST(request, { params }) {
           title:   'New task assigned',
           message: `You've been assigned "${task.title}". Review and accept it.`,
           type:    'TASK',
-          link:    '/admin/tasks',
+          link:    `/admin/tasks?task=${task._id}`,
         }).catch(() => {})
       }
     }

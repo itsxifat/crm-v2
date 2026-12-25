@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
+import { leaveRequested } from '@/lib/mobile/events'
 import { Leave, Employee } from '@/models'
 import { requirePerm, canDo } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
@@ -108,6 +109,7 @@ export async function POST(request) {
     })
 
     await leave.populate(EMP_POPULATE)
+    leaveRequested(leave, session, leave.employeeId?.userId?.name)
 
     return NextResponse.json({ data: leave }, { status: 201 })
   } catch (err) {

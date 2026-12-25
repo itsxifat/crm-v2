@@ -8,6 +8,7 @@ import { requirePerm } from '@/lib/rbac'
 import { logActivity } from '@/lib/logActivity'
 import { isValidCurrency, BASE_CURRENCY } from '@/lib/currencies'
 import { isValidObjectId } from '@/lib/objectId'
+import { ciContains } from '@/lib/searchMatch'
 import { parseDhakaDay, dhakaDayKey } from '@/lib/dhakaTime'
 import { postMoneyEntry, TX_KINDS, CLEAR_STATUSES } from '@/lib/finance/ledger'
 import { getConfig } from '@/lib/getConfig'
@@ -107,6 +108,7 @@ export async function GET(request) {
     const kindParam = searchParams.get('kind')
     const clearStatus = searchParams.get('clearStatus')
     const invoiceId = searchParams.get('invoiceId')
+    const search    = (searchParams.get('search') ?? '').trim()
     const unitParam = readUnitParam(searchParams)
     if (unitParam.error) return NextResponse.json({ error: unitParam.error }, { status: 400 })
     const skip      = (page - 1) * limit
@@ -157,6 +159,10 @@ export async function GET(request) {
     if (invoiceId) {
       if (!isValidObjectId(invoiceId)) return NextResponse.json({ error: 'Invalid invoiceId' }, { status: 400 })
       filter.invoiceId = invoiceId
+    }
+    if (search) {
+      const rx = ciContains(search)
+      and.push({ $or: [{ description: rx }, { txnId: rx }, { reference: rx }, { paidToName: rx }, { vendor: rx }] })
     }
     if (and.length) filter.$and = and
 

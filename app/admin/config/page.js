@@ -8,7 +8,7 @@ import {
   Mail, Plus, Trash2, Pencil, Save, X, Check,
   Eye, EyeOff, Send, ChevronDown, ChevronUp, ShieldCheck,
   MessageCircle, ExternalLink, Building2, Users,
-  CreditCard, ChevronRight, AlertTriangle, Layers, Target, PlugZap, Package, PhoneCall,
+  CreditCard, ChevronRight, AlertTriangle, Layers, Target, PlugZap, Package, Smartphone, PhoneCall,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
@@ -22,6 +22,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import IntegrationsSettings from '@/components/admin/integrations/IntegrationsSettings'
 import TelephonySettings from '@/components/admin/telephony/TelephonySettings'
+import MobileAppSettings from '@/components/admin/mobile/MobileAppSettings'
 import WhatsAppSettings from '@/components/admin/whatsapp/WhatsAppSettings'
 import RoundingSettings from '@/components/finance/RoundingSettings'
 
@@ -609,6 +610,8 @@ const SECTION_GROUPS = [
         description: 'Enfinito Pay, encloud, and the billing of Envo and NCOM.' },
       { id: 'calling',      label: 'Calling (Envo)', icon: PhoneCall,
         description: 'Call clients from the CRM and take calls in it, with the caller’s details on screen.' },
+      { id: 'mobile',       label: 'Mobile app',     icon: Smartphone,
+        description: 'Push notifications to the Android app, and the phones signed in.' },
     ],
   },
 ]
@@ -1731,6 +1734,8 @@ function ConfigContent() {
 
       {/* ── Calling tab (Envo phone: connection and extensions) ──────────────── */}
       {activeTab === 'calling' && isSuperAdmin && <TelephonySettings />}
+
+      {activeTab === 'mobile' && isSuperAdmin && <MobileAppSettings />}
 
       {dirty && <SaveBar sections={dirtySections} saving={saving} onSave={saveConfig} onDiscard={discardConfig} />}
       </div>

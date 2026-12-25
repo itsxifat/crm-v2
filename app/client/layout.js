@@ -1,6 +1,8 @@
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
+import { cookies } from 'next/headers'
+import { APP_VIEW_COOKIE } from '@/lib/mobile/appView'
 import ClientNav from './ClientNav'
 
 export const metadata = {
@@ -16,7 +18,7 @@ export default async function ClientLayout({ children }) {
 
   return (
     <div className="min-h-screen bg-gray-50/50">
-      <ClientNav user={session.user} />
+      {!cookies().has(APP_VIEW_COOKIE) && <ClientNav user={session.user} />}
       <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         {children}
       </main>

@@ -1,7 +1,8 @@
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
-import { headers } from 'next/headers'
+import { cookies, headers } from 'next/headers'
+import { APP_VIEW_COOKIE } from '@/lib/mobile/appView'
 import connectDB from '@/lib/mongodb'
 import { Freelancer } from '@/models'
 import FreelancerShell from './FreelancerShell'
@@ -30,7 +31,7 @@ export default async function FreelancerLayout({ children }) {
   const portalType = profile?.type ?? 'FREELANCER'
 
   return (
-    <FreelancerShell user={session.user} portalType={portalType}>
+    <FreelancerShell user={session.user} portalType={portalType} appView={cookies().has(APP_VIEW_COOKIE)}>
       {children}
     </FreelancerShell>
   )
