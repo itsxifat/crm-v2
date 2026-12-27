@@ -50,6 +50,7 @@ export async function GET() {
     if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 })
 
     const emp  = await Employee.findOne({ userId: session.user.id })
+      .select('+paymentMethod')
       .populate({ path: 'customRoleId', select: 'id title department color' })
       .lean()
 

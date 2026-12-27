@@ -8,6 +8,7 @@ import {
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 import Button, { buttonVariants } from '@/components/ui/Button'
+import { PayoutRows } from '@/components/details/shared'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/Card'
 import { Input, Textarea, NativeSelect, Label, Field } from '@/components/ui/Input'
 import PageHeader from '@/components/ui/PageHeader'
@@ -560,6 +561,18 @@ export default function EmployeeProfilePage() {
               {emp.venture    && <InfoRow label="Venture">{emp.venture}</InfoRow>}
             </dl>
           </CardContent>
+        </Card>
+      )}
+
+      {emp.paymentMethod?.method && (
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle>Payout details</CardTitle>
+              <CardDescription>Where we send your payments. Ask HR for a link to change them</CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent><PayoutRows payout={emp.paymentMethod} /></CardContent>
         </Card>
       )}
 

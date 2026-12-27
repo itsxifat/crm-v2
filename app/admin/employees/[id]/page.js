@@ -29,6 +29,7 @@ import AssetPicker from '@/components/inventory/AssetPicker'
 import AssetStatusBadge, { AssetConditionBadge, InventoryBadge } from '@/components/inventory/AssetStatusBadge'
 import { usePermission } from '@/components/auth/Can'
 import EmployeeSalaryTab from '@/components/admin/employees/EmployeeSalaryTab'
+import DetailsCard from '@/components/details/DetailsCard'
 import {
   ACK_META, RECOVERY_STATUS_META, RECOVERY_METHOD_LABELS, DAMAGE_CAUSE_LABELS, CONDITION_OPTIONS,
 } from '@/lib/inventory/constants'
@@ -1263,6 +1264,8 @@ export default function EmployeeProfilePage() {
                 )}
               </dl>
             </Card>
+
+            <DetailsCard kind="EMPLOYEE" id={id} />
           </div>
 
           {/* Right: sidebar */}

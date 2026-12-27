@@ -16,6 +16,8 @@ export const WA_KINDS = [
   'PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_SUCCESS', 'INVOICE_PAID',
   // Accounts: client portal, staff and partners (lib/whatsapp/accounts.js)
   'PORTAL_INVITE', 'PORTAL_ACTIVATED', 'STAFF_ONBOARDING', 'STAFF_ACCOUNT', 'PROFILE_REVIEW', 'PROFILE_APPROVED', 'PARTNER_INVITE',
+  // Employees, freelancers and agencies: fill in missing details, or check what is on file (lib/details)
+  'DETAILS_REQUEST', 'DETAILS_UPDATE',
   // Envo / NCOM bills: the bill, its reminder, each payment (they pay inside the product)
   'ENVO_BILL', 'ENVO_BILL_REMINDER', 'ENVO_PAYMENT', 'NCOM_BILL', 'NCOM_BILL_REMINDER', 'NCOM_PAYMENT',
   'TEST', 'INBOUND',

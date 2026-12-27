@@ -2,7 +2,7 @@
 
 Every WhatsApp message the CRM sends goes from the business's own WhatsApp Business number through Meta's official
 Cloud API: quotations, invoices, payment details, due reminders, payment confirmations and the paid invoice to clients;
-portal invites to new clients; onboarding, new accounts and approvals to staff, freelancers and agencies. The wording is
+portal invites to new clients; onboarding, new accounts, approvals and missing details to staff, freelancers and agencies. The wording is
 the Enfinito template pack (*Enfinito · WhatsApp Message Templates*, October 2026). No message carries a password.
 
 The Enfinito Cloud gateway (`api.enfinito.cloud`, the old *Staff notifications* accounts) is no longer used. Its saved
@@ -36,14 +36,39 @@ accounts (Setting `whatsapp_accounts`) are ignored and can be deleted.
 | `enf_staff_profile_review` | To HR: a new hire completed their profile, button to `/admin/employees/<id>` | `enfinito_profile_review` |
 | `enf_profile_approved` | An employee's profile or a freelancer's / agency's verification is approved | `enfinito_profile_approved` |
 | `enf_partner_invite` | A freelancer or agency is added: the link to set their password `/freelancer/invite/<token>` | `enfinito_freelancer_invite` (had the password) |
+| `enf_details_request` | Staff ask an employee, freelancer or agency for what is missing on their record: the link `/my-details/<token>`, 7 days | — |
+| `enf_details_update` | The same when nothing is missing: check what is on file and change what is out of date | — |
 
 `enf_portal_invite` and `enf_portal_activated` are the pack's (Part 2) with its bracketed values set: the company name,
-and 7 days (the CRM's activation link). The other five are written in the pack's style. Meta rejects utility templates
+and 7 days (the CRM's activation link). The others are written in the pack's style. Meta rejects utility templates
 that read like account verification or sign-in (*INCORRECT_CATEGORY*), so `enf_portal_invite` says "set up your access"
 instead of the pack's "verify your account and set your password", and `enf_staff_account` does not mention logging in
 or passwords. They go to the number the
 person was added with (a client's: the contact's mobile, else the company phone), when WhatsApp is on and *Client
 portal* / *Team & partners* is switched on under *Automatic messages*.
+
+The two *details* messages are only ever sent by staff. They name what is missing in general words (*payment details,
+identity details*), never a value, and ask people not to send account or ID numbers in the chat.
+
+### Missing details
+
+**People → Missing details** lists the active employees, freelancers and agencies with what each one has missing (payout
+details, phone, address, ID, documents…) and how far their last link got: sent, delivered, read, opened, partly filled,
+filled in, expired. Tick people and *Send on WhatsApp*, or *Send again* on one row, also for someone who has already
+filled everything in. The same card is on each profile, with their payout details. What counts as missing is in
+`lib/details/fields.js`.
+
+The link opens a form without signing in. What they save goes onto their account at once.
+
+- One working link per person, for 7 days. A new one switches off the old one. It closes once nothing is missing.
+- Account, ID and phone numbers on file show only their last digits. A new account number is typed twice.
+- Changed payout details are reported to the person (bell and email) and to whoever sent the link; to Super Admins too
+  when an account on file was replaced.
+- *Copy link* (someone without a number, or not on WhatsApp) needs *View Salaries, Rates & Bank Details* and
+  *View Identity / KYC Numbers*: the link can set both.
+- More than 5 people at once are queued and sent in the background; 100 at most per send.
+
+Permissions: *Edit Employees*, *Manage Freelancers*, *Manage Agencies*, each for its own kind.
 
 ### Changes to the pack's billing texts
 
@@ -150,7 +175,8 @@ a landline); a quotation's own recipient phone comes first.
 | `lib/whatsapp/settings.js` | Setting `whatsapp_meta`; token and app secret sealed with `ENCRYPTION_MASTER_KEY`, served masked |
 | `lib/whatsapp/graph.js` | Graph API calls: send a template, read the number, list / create / edit templates, webhook signature |
 | `lib/whatsapp/templates.js` | The template texts (pure; the settings screen shows them) |
-| `lib/whatsapp/accounts.js` | Portal invites, onboarding, new accounts, approvals, partner invites (`@/lib/whatsapp`) |
+| `lib/whatsapp/accounts.js` | Portal invites, onboarding, new accounts, approvals, partner invites, details links (`@/lib/whatsapp`) |
+| `lib/details/` | Missing details: the fields and their checks (`fields.js`), links and saving (`service.js`) |
 | `lib/whatsapp/billing.js` | Composing each message, staff sends, the automatic hooks, the reminder schedule, the invoice card |
 | `lib/whatsapp/outbox.js` | `WhatsAppMessage` rows: send, retry, statuses from the webhook, replies; template approval cache |
 | `lib/whatsapp/documents.js` | `DocumentLink` tokens and the `/doc/<token>` page's data; payment details |
@@ -159,7 +185,8 @@ a landline); a quotation's own recipient phone comes first.
 Hooks: `settleInvoicePayment()` (every client payment) → `onInvoiceSettled`; `issueDraftInvoice()` → `onInvoiceIssued`;
 `PATCH /api/quotations/:id/status` to SENT → `onQuotationSent`. Routes: `/api/whatsapp/panel`, `/api/whatsapp/send`,
 `/api/settings/whatsapp/{meta,meta/test,templates,messages}`, `/api/webhooks/whatsapp` (GET verify, POST events signed
-`X-Hub-Signature-256`), `/api/doc/:token` and the page `/doc/:token` (public), `POST /api/cron/whatsapp` (`x-cron-secret`,
+`X-Hub-Signature-256`), `/api/doc/:token` and the page `/doc/:token` (public), `/api/details-requests` (staff), `/api/my-details/:token` and the page
+`/my-details/:token` (public), `POST /api/cron/whatsapp` (`x-cron-secret`,
 `?force=1` ignores the sending hours) for deployments with `WHATSAPP_WORKER=off`.
 
 A message Meta is busy for (rate limits, timeouts) stays *Queued* and is tried again after 1, 5, 15, 60 and 180

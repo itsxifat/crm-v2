@@ -5,7 +5,7 @@ import {
   KeyRound, LineChart, Scale, Calculator, FileSpreadsheet, BookOpen, FileCheck, FileMinus, ListChecks,
   Package, PackageCheck, Laptop, ShoppingCart, Boxes, ClipboardCheck, BarChart3, SlidersHorizontal,
   Mail, MessageCircle, CreditCard, ShieldAlert, Plus, AtSign, PenSquare, CalendarRange,
-  PhoneCall, Smartphone,
+  PhoneCall, Smartphone, ClipboardPen,
 } from 'lucide-react'
 import { canDo } from '@/lib/rbac'
 
@@ -102,6 +102,7 @@ export const NAV = [
       { href: '/admin/freelancers', label: 'Freelancers', keywords: 'contractors', icon: UserCog,      permission: 'hr.freelancers.manage' },
       { href: '/admin/vendors',     label: 'Vendors', keywords: 'suppliers',     icon: Building2,    permission: 'hr.vendors.manage' },
       { href: '/admin/agencies',    label: 'Agencies',    icon: Landmark,     permission: 'hr.agencies.manage' },
+      { href: '/admin/details',     label: 'Missing details', keywords: 'payout bank bkash info incomplete profile request update whatsapp link', icon: ClipboardPen, permission: ['hr.employees.update', 'hr.freelancers.manage', 'hr.agencies.manage'] },
       { href: '/admin/attendance',  label: 'Attendance', keywords: 'check in presence',  icon: CalendarDays, permission: 'hr.attendance.view' },
       { href: '/admin/leaves',      label: 'Leaves', keywords: 'holiday vacation time off',      icon: Clock,        permission: 'hr.leaves.view' },
       { href: '/admin/salary-increments', label: 'Salary increments', icon: TrendingUp, permission: ['hr.salary.revise', 'hr.salary.approve'] },

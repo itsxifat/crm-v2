@@ -17,6 +17,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Table, TableHeader, TableBody, TableFooter, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import FreelancerModal from '@/components/admin/freelancers/FreelancerModal'
+import DetailsCard from '@/components/details/DetailsCard'
 import { formatCurrency } from '@/lib/utils'
 
 const TABS = ['Overview', 'Engagements', 'Payments', 'Timesheets']
@@ -399,6 +400,8 @@ export default function FreelancerDetailPage() {
 
       {/* KYC / Verification */}
       <VerificationCard data={data} acting={acting} onAction={verifyAction} />
+
+      <DetailsCard kind={data.type === 'AGENCY' ? 'AGENCY' : 'FREELANCER'} id={id} />
 
       {/* Tabs */}
       <div className="space-y-4">

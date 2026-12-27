@@ -1,4 +1,24 @@
 import mongoose from 'mongoose'
+
+// Where the person is paid. Same shape as Freelancer.paymentMethod.
+const PayoutSchema = new mongoose.Schema({
+  method: { type: String, enum: ['BANK', 'BKASH', null], default: null },
+  bank: {
+    bankName:      { type: String, default: null },
+    accountNumber: { type: String, default: null },
+    accountName:   { type: String, default: null },
+    routingNumber: { type: String, default: null },
+    swiftCode:     { type: String, default: null },
+    branch:        { type: String, default: null },
+    division:      { type: String, default: null },
+  },
+  bkash: {
+    accountType:   { type: String, enum: ['Personal', 'Agent', 'Merchant'], default: 'Personal' },
+    accountName:   { type: String, default: null },
+    accountNumber: { type: String, default: null },
+  },
+}, { _id: false })
+
 const EmployeeSchema = new mongoose.Schema(
   {
     userId:          { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
@@ -42,6 +62,10 @@ const EmployeeSchema = new mongoose.Schema(
     maritalStatus: { type: String, enum: ['SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED', null], default: null },
     passportNumber:{ type: String, default: null },
     tin:           { type: String, default: null },  // e-TIN (12 digits) — salary TDS (s.86) certificates
+
+    // Many routes return whole Employee records, so the account numbers are left out
+    // of every query unless it asks for them: .select('+paymentMethod').
+    paymentMethod: { type: PayoutSchema, default: undefined, select: false },
 
     customRoleId: { type: mongoose.Schema.Types.ObjectId, ref: 'CustomRole', default: null },
 

@@ -84,6 +84,7 @@ export { default as CallLog }               from './CallLog.js'
 // ── WhatsApp (Meta Cloud API) ──
 export { default as WhatsAppMessage }       from './WhatsAppMessage.js'
 export { default as DocumentLink }          from './DocumentLink.js'
+export { default as DetailsRequest }        from './DetailsRequest.js'
 
 // ── Organizer ──
 export { default as Organizer }             from './Organizer.js'
