@@ -20,6 +20,8 @@ export const WA_KINDS = [
   'DETAILS_REQUEST', 'DETAILS_UPDATE',
   // Envo / NCOM bills: the bill, its reminder, each payment (they pay inside the product)
   'ENVO_BILL', 'ENVO_BILL_REMINDER', 'ENVO_PAYMENT', 'NCOM_BILL', 'NCOM_BILL_REMINDER', 'NCOM_PAYMENT',
+  // New Year greeting to customers, leads, employees and freelancers (lib/whatsapp/newYear.js)
+  'NEW_YEAR',
   'TEST', 'INBOUND',
 ]
 export const WA_STATUSES = ['QUEUED', 'SENDING', 'SENT', 'DELIVERED', 'READ', 'FAILED', 'SKIPPED', 'RECEIVED']
@@ -41,6 +43,7 @@ const WhatsAppMessageSchema = new mongoose.Schema(
       params:   { type: [String], default: undefined },  // body {{1}}, {{2}}, …
       button:   { type: String, default: null },          // URL button suffix ({{1}} of the URL)
       payButton: { type: String, default: null },         // second button (Pay Online): the payment link's token
+      headerImage: { type: String, default: null },       // picture above the text: Meta's media id
     },
     // The message as the client reads it (template body with the values in), or the text received.
     text: { type: String, default: null },
@@ -59,6 +62,7 @@ const WhatsAppMessageSchema = new mongoose.Schema(
     },
     attempts:      { type: Number, default: 0 },
     nextAttemptAt: { type: Date, default: null },
+    scheduledFor:  { type: Date, default: null },   // chosen sending time (greetings); null = at once
     sentAt:        { type: Date, default: null },
     deliveredAt:   { type: Date, default: null },
     readAt:        { type: Date, default: null },

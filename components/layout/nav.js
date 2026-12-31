@@ -5,7 +5,7 @@ import {
   KeyRound, LineChart, Scale, Calculator, FileSpreadsheet, BookOpen, FileCheck, FileMinus, ListChecks,
   Package, PackageCheck, Laptop, ShoppingCart, Boxes, ClipboardCheck, BarChart3, SlidersHorizontal,
   Mail, MessageCircle, CreditCard, ShieldAlert, Plus, AtSign, PenSquare, CalendarRange,
-  PhoneCall, Smartphone, ClipboardPen,
+  PhoneCall, Smartphone, ClipboardPen, PartyPopper,
 } from 'lucide-react'
 import { canDo } from '@/lib/rbac'
 
@@ -117,6 +117,7 @@ export const NAV = [
       { href: '/admin/activity-logs', label: 'Activity logs', icon: Activity,  permission: 'system.logs.view' },
       { href: '/admin/mail/accounts', label: 'Mail accounts', icon: AtSign,    permission: 'mail.manage' },
       { href: '/admin/push',          label: 'Push notifications', keywords: 'mobile app phone announcement send', icon: Smartphone, permission: 'system.push.send' },
+      { href: '/admin/new-year',      label: 'New Year message', keywords: 'whatsapp greeting happy new year wish broadcast picture image', icon: PartyPopper, roles: ['SUPER_ADMIN'] },
     ],
   },
 ]

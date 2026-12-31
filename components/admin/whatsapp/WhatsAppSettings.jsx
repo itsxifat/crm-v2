@@ -303,7 +303,7 @@ function TemplateRow({ t }) {
       </div>
       {open && (
         <div className="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem]">
-          <Bubble text={t.body} button={t.button} payButton={t.payButton} />
+          <Bubble text={t.body} button={t.button} payButton={t.payButton} image={t.image} />
           <ol className="space-y-1 text-xs text-muted-foreground">
             {t.vars.map((v, i) => <li key={v}><code className="font-mono text-gray-700">{`{{${i + 1}}}`}</code> {v}</li>)}
             {t.buttonUrl && <li className="break-all pt-1">{t.payButton ? `${t.button} opens` : 'Button opens'} <code className="font-mono text-gray-700">{t.buttonUrl}</code></li>}
