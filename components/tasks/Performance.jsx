@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import EmptyState from '@/components/ui/EmptyState'
 import FilterSelect from '@/components/ui/FilterSelect'
+import DatePicker from '@/components/ui/DatePicker'
 import { Field, Input } from '@/components/ui/Input'
 import ListFilters, { NoMatches, rowMatches } from '@/components/ui/ListFilters'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
@@ -17,22 +18,24 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { addRange, rangePresets } from '@/lib/dateRange'
 import { cn } from '@/lib/utils'
 import { DEFAULT_WEIGHTS, PARTS } from '@/lib/tasks/score'
-import { Person, Score, Stars } from './bits'
+import { Person, Score, Stars, startDay } from './bits'
 import { call, useLive } from './api'
 
 /** The period both performance pages open with. */
 export const thisPeriod = () => { const { from, to } = rangePresets().find(p => p.label === 'Last 30 days'); return { from, to } }
 
-export function HowItWorks({ weights = DEFAULT_WEIGHTS, className }) {
+export function HowItWorks({ weights = DEFAULT_WEIGHTS, from = null, className }) {
   return (
     <details className={cn('group rounded-xl border border-gray-200/80 bg-white px-5 py-3.5 text-sm shadow-xs', className)}>
       <summary className="cursor-pointer select-none font-medium text-gray-900">How the score is made</summary>
       <div className="mt-3 space-y-3 text-[13px] leading-relaxed text-gray-700">
         <dl className="space-y-1.5">{Object.entries(PARTS).map(([k, p]) => <div key={k} className="grid gap-x-3 sm:grid-cols-[11rem_1fr]"><dt className="font-medium text-gray-900">{p.label}, {weights[k]}%</dt><dd>{p.hint}</dd></div>)}</dl>
         <ul className="list-disc space-y-1 pl-4">
+          {from && <li>Only work given on or after {startDay(from)} counts.</li>}
           <li>Every finished task and every finished piece of ticket work gets a score from 0 to 100. Someone&apos;s score is the average.</li>
           <li>Urgent work counts four times as much as low priority work, high three times, medium twice.</li>
           <li>Work that is past its deadline and not handed in counts as 0 until it is.</li>
+          <li>A deadline that had already passed when the work was given is not held against anyone.</li>
           <li>Days on approved leave don&apos;t count as late. Work sent back is held against its new deadline.</li>
           <li>Not counted: work people give themselves, cancelled or declined tasks, and work still waiting for its check. If no stars were given, or there was no deadline, the other parts count for more.</li>
         </ul>
@@ -52,13 +55,13 @@ const COLUMNS = [
   ['lateNow', 'Late now', (r) => r.lateNow],
 ]
 
-function Weights({ open, onOpenChange, value, onSaved }) {
-  const [v, setV] = useState(value), [busy, setBusy] = useState(false)
-  useEffect(() => { if (open) setV(value) }, [open, value])
+function Weights({ open, onOpenChange, value, from, onSaved }) {
+  const [v, setV] = useState(value), [day, setDay] = useState(from), [busy, setBusy] = useState(false)
+  useEffect(() => { if (open) { setV(value); setDay(from) } }, [open, value, from])
   const sum = Object.keys(PARTS).reduce((n, k) => n + (Number(v[k]) || 0), 0)
   async function save() {
     setBusy(true)
-    try { await call('/api/work/performance', { method: 'PUT', body: { weights: Object.fromEntries(Object.keys(PARTS).map(k => [k, Number(v[k])])) } }); toast.success('Saved. All scores are worked out again'); onOpenChange(false); onSaved() }
+    try { await call('/api/work/performance', { method: 'PUT', body: { weights: Object.fromEntries(Object.keys(PARTS).map(k => [k, Number(v[k])])), from: day || null } }); toast.success('Saved. All scores are worked out again'); onOpenChange(false); onSaved() }
     catch (err) { toast.error(err.message) } finally { setBusy(false) }
   }
   return (
@@ -66,6 +69,7 @@ function Weights({ open, onOpenChange, value, onSaved }) {
       <div className="space-y-4">
         {Object.entries(PARTS).map(([k, p]) => <Field key={k} label={p.label} htmlFor={`w-${k}`} hint={p.hint}><Input id={`w-${k}`} type="number" min="0" max="100" value={v[k]} onChange={e => setV(x => ({ ...x, [k]: e.target.value }))} className="w-28" /></Field>)}
         <p className={cn('text-[13px]', sum === 100 ? 'text-muted-foreground' : 'text-red-600')}>Together {sum} of 100</p>
+        <Field label="Count work from" hint="Work given before this day has no score. Empty counts everything." className="border-t border-gray-100 pt-4"><DatePicker value={day} onChange={setDay} placeholder="The beginning" /></Field>
       </div>
       <ModalFooter>
         <Button variant="ghost" className="sm:mr-auto" onClick={() => setV(DEFAULT_WEIGHTS)}>Use the usual</Button>
@@ -97,7 +101,7 @@ export default function Performance() {
 
   return (
     <div className="space-y-5">
-      <PageHeader back="/admin/tasks" backLabel="Tasks" title="Performance" description="How everyone does on their tasks and ticket work"
+      <PageHeader back="/admin/tasks" backLabel="Tasks" title="Performance" description={`How everyone does on their tasks and ticket work${data?.from ? `, counted from ${startDay(data.from)}` : ''}`}
         actions={data?.can.weights && <Button variant="outline" onClick={() => setWeights(true)}><SlidersHorizontal /> What counts</Button>} />
       <ListFilters search={search} onSearch={setSearch} placeholder="Name, role…" range={range} onRange={setRange} dateLabel="All time">
         {data?.departments.length > 1 && <FilterSelect value={dept || 'ANY'} onChange={v => setDept(!v || v === 'ANY' ? '' : v)} className="w-44" options={[{ value: 'ANY', label: 'All departments' }, ...data.departments.map(d => ({ value: d, label: d }))]} />}
@@ -141,8 +145,8 @@ export default function Performance() {
           )}
         </Card>
         {!byDate && <p className="text-[13px] text-muted-foreground">All time. Pick dates to see one period and how it compares with the one before.</p>}
-        <HowItWorks weights={data.weights} />
-        {data.can.weights && <Weights open={weights} onOpenChange={setWeights} value={data.weights} onSaved={reload} />}
+        <HowItWorks weights={data.weights} from={data.from} />
+        {data.can.weights && <Weights open={weights} onOpenChange={setWeights} value={data.weights} from={data.from} onSaved={reload} />}
       </>}
     </div>
   )

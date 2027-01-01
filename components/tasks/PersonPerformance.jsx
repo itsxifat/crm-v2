@@ -16,7 +16,7 @@ import { addRange } from '@/lib/dateRange'
 import { cn } from '@/lib/utils'
 import { PARTS } from '@/lib/tasks/score'
 import { Facts, HowItWorks, thisPeriod } from './Performance'
-import { PriorityBadge, Score, Stars, day, toneText } from './bits'
+import { PriorityBadge, Score, Stars, day, startDay, toneText } from './bits'
 import { useLive } from './api'
 
 /** The score of each of the last months as columns; the numbers are in the labels and the tooltip. */
@@ -51,7 +51,7 @@ export default function PersonPerformance({ id }) {
   const { data, error, loading, reload } = useLive(`/api/work/performance/${id}?${addRange(new URLSearchParams(), range)}`)
   if (error && !data) return <Card><EmptyState icon={AlertTriangle} title={error.message} action={<Button variant="outline" size="sm" href="/admin/tasks">Back to tasks</Button>} /></Card>
   if (!data) return <PageLoader />
-  const { person, result: r, months, weights, work } = data.data, mine = data.mine
+  const { person, result: r, months, weights, from: start, work } = data.data, mine = data.mine
   return (
     <div className="space-y-5">
       <PageHeader back={mine && id === 'me' ? '/admin/tasks' : '/admin/tasks/performance'} backLabel={mine && id === 'me' ? 'Tasks' : 'Performance'} title={id === 'me' ? 'My score' : person.name} description={[person.role, person.department].filter(Boolean).join(', ') || undefined}
@@ -62,7 +62,7 @@ export default function PersonPerformance({ id }) {
             <CardHeader><CardTitle>Score</CardTitle></CardHeader>
             <CardContent>
               <Score score={r.score} big />
-              <p className="mt-1 text-[13px] text-muted-foreground">{r.count ? `From ${r.count} ${r.count === 1 ? 'task' : 'tasks'}${r.count < 3 ? ', too few to say much yet' : ''}` : 'Nothing was finished in this time'}</p>
+              <p className="mt-1 text-[13px] text-muted-foreground">{r.count ? `From ${r.count} ${r.count === 1 ? 'task' : 'tasks'}${r.count < 3 ? ', too few to say much yet' : ''}` : start ? `No finished work yet. Work given from ${startDay(start)} counts` : 'Nothing was finished in this time'}</p>
               <dl className="mt-5 space-y-3">
                 {Object.entries(PARTS).map(([k, p]) => (
                   <div key={k} title={p.hint}>
@@ -108,7 +108,7 @@ export default function PersonPerformance({ id }) {
             )}</FilteredList>
           )}
         </Card>
-        <HowItWorks weights={weights} />
+        <HowItWorks weights={weights} from={start} />
       </div>
     </div>
   )

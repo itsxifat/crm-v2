@@ -24,7 +24,7 @@ import { LIMITS, SHARE, SHARE_FIELDS, STATUS, isOpen } from '@/lib/tasks/constan
 import { PARTS } from '@/lib/tasks/score'
 import { AskDialog, HandIn, Review } from './HandIn'
 import TaskForm from './TaskForm'
-import { Person, PriorityBadge, Score, Stars, StateBadge, Text, dueWords, fullDue, humanize, when } from './bits'
+import { Person, PriorityBadge, Score, Stars, StateBadge, Text, dueWords, fullDue, humanize, startDay, when } from './bits'
 import { call, useLive } from './api'
 
 const BASE = '/admin/tasks', FILES = '/api/work/files'
@@ -242,7 +242,7 @@ export default function TaskWorkspace({ id }) {
             </Card>
           )}
           {t.status === 'IN_REVIEW' && can.review && <Card><CardHeader><CardTitle>Check the work</CardTitle></CardHeader><CardContent><Review task={t} run={run} busy={busy} /></CardContent></Card>}
-          {t.status === 'COMPLETED' && can.review && t.person && (
+          {t.status === 'COMPLETED' && can.review && t.person && !t.scoredFrom && (
             <Card><CardHeader><CardTitle>{t.rating ? 'Your stars' : 'How good was it?'}</CardTitle></CardHeader><CardContent><Stars value={t.rating} disabled={busy} onChange={(rating) => rating !== t.rating && run({ action: 'rate', rating }, 'Stars saved')} /></CardContent></Card>
           )}
           {mine && <Card><CardHeader><CardTitle>{can.self ? 'Finish it' : t.submissions.length ? 'Hand it in again' : 'Hand in your work'}</CardTitle></CardHeader><CardContent><HandIn task={t} onDone={(d) => setData({ data: d })} /></CardContent></Card>}
@@ -262,6 +262,7 @@ export default function TaskWorkspace({ id }) {
                 {!can.self && t.reviewer && <Row label="Checked by">{t.reviewer.name}</Row>}
                 {t.estimatedHours && <Row label="Planned">{t.estimatedHours} h</Row>}
                 {t.completedAt && <Row label="Finished">{when(t.completedAt)}</Row>}
+                {t.scoredFrom && t.person && <Row label="Score">None, given before {startDay(t.scoredFrom)}</Row>}
                 {t.isClientVisible && <Row label="Customer">Sees this task</Row>}
               </dl>
             </CardContent>

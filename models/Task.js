@@ -61,6 +61,7 @@ const TaskSchema = new mongoose.Schema(
     assignedFreelancerId: ref('Freelancer'), // deprecated
     assignmentStatus:     { type: String, enum: ['ASSIGNED', 'ACCEPTED', 'DECLINED'], default: 'ASSIGNED' },
     acceptedAt:           { type: Date, default: null },
+    givenAt:              { type: Date, default: null },   // to whoever has it now; older tasks: createdAt
     declinedAt:           { type: Date, default: null },
     isClientVisible:      { type: Boolean, default: false },
     // Free-text, comma-separated tags (entered in the task modal).
@@ -106,7 +107,7 @@ const TaskSchema = new mongoose.Schema(
       // Only lib/tasks/serialize.js hands these out, after checking who is asking.
       transform(_, ret) {
         ret.id = ret._id.toString()
-        for (const k of ['_id', '__v', 'submissions', 'rating', 'timeRequest', 'share', 'log', 'reminded', 'files', 'declineReason', 'checklist', 'groupId']) delete ret[k]
+        for (const k of ['_id', '__v', 'submissions', 'rating', 'timeRequest', 'share', 'log', 'reminded', 'files', 'declineReason', 'checklist', 'groupId', 'givenAt']) delete ret[k]
         return ret
       },
     },

@@ -68,12 +68,15 @@ Every finished and checked task gets a score from 0 to 100:
   is held against the deadline it had then.
 - Days on approved leave are not late days. Asking for more time before the deadline stops the clock
   until there is an answer.
+- A deadline that had already passed when the work was given, or given to someone else, is left out.
+- Only work given on or after the start day counts. Older work has no score and asks for no stars.
 - Not scored: one's own tasks, cancelled and declined ones, and work waiting for its check.
 - Work on support tickets counts too, with the ticket's urgency as its priority. Its stars are given in
   the panel under *Done*.
 
 90 and up is *Excellent*, 75 *Good*, 60 *Fair*, below that *Needs attention*. A Super Admin changes the
-three percentages under *Performance → What counts*; past work is worked out again.
+three percentages and the start day (*Count work from*) under *Performance → What counts*; all scores are
+worked out again. Moving the start day to today is a fresh start for everyone.
 
 ## Who may do what
 

@@ -36,6 +36,9 @@ export function dueWords(due, hasTime, { late = false } = {}) {
   if (n === 1) return `Tomorrow${time}`
   return n > 1 && n < 7 ? `In ${n} days${time}` : when(due, { time: hasTime })
 }
+/** '2027-01-01' → "1 Jan 2027" */
+export const startDay = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+
 export const fullDue = (due, hasTime) => (due ? `${new Date(due).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}${hasTime ? `, ${when(due).split(/[ ,]+/).at(-1)}` : ''}` : 'No deadline')
 
 /** Stars: to look at, or with `onChange` to give. */
