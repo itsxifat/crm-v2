@@ -70,24 +70,6 @@ The link opens a form without signing in. What they save goes onto their account
 
 Permissions: *Edit Employees*, *Manage Freelancers*, *Manage Agencies*, each for its own kind.
 
-### New Year message
-
-**System → New Year message** (Super Admin) sends `enf_new_year` to customers, leads, employees, freelancers and
-agencies: a picture with the greeting under it, in one message. The picture is attached (a template with an *image
-header*), not a link.
-
-- **Picture.** The CRM's card for the year (`public/whatsapp/new-year-<year>.png`), or any JPG / PNG up to 5 MB added
-  with *Use another picture*; 1200 × 628 fits best. It is uploaded to Meta when *Send* is pressed. For a year without a
-  card, add one. The year is a value in the text, so the approved template serves every year.
-- **Who.** Everyone listed, less whoever is unticked. Each number gets it once a year, even when the person is in two
-  lists or *Send* is pressed again; numbers it failed for are tried again. Left out: people without a number, resigned or
-  disabled accounts, and people who stopped business messages on WhatsApp. Envo / NCOM accounts are those products'
-  users, not customers, and are not listed.
-- **When.** Now, or at a chosen time (Dhaka) up to 14 days ahead, which can be cancelled until then. It can be scheduled
-  while Meta still reviews the template: messages that come due wait for the approval, for at most a day.
-- **Marketing.** Meta counts a greeting as *Marketing*, not *Utility*: it costs more per message, and Meta may hold back
-  marketing messages from people who got many lately (*Failed*, with the reason).
-
 ### Changes to the pack's billing texts
 
 The pack's five `enf_svc_*` billing templates are used word for word, except:
@@ -197,7 +179,6 @@ a landline); a quotation's own recipient phone comes first.
 | `lib/details/` | Missing details: the fields and their checks (`fields.js`), links and saving (`service.js`) |
 | `lib/whatsapp/billing.js` | Composing each message, staff sends, the automatic hooks, the reminder schedule, the invoice card |
 | `lib/whatsapp/outbox.js` | `WhatsAppMessage` rows: send, retry, statuses from the webhook, replies; template approval cache |
-| `lib/whatsapp/newYear.js` | The New Year message: who gets it, the picture, scheduling (`/api/whatsapp/new-year`) |
 | `lib/whatsapp/documents.js` | `DocumentLink` tokens and the `/doc/<token>` page's data; payment details |
 | `lib/whatsapp/worker.js` | Every minute: queued retries; every 10 minutes: reminders (Mongo lease, one process) |
 

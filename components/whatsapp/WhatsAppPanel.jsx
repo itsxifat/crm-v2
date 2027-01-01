@@ -44,12 +44,10 @@ function WaText({ text }) {
   return parts.map((p, i) => (/^\*[^*\n]+\*$/.test(p) ? <strong key={i} className="font-semibold">{p.slice(1, -1)}</strong> : <span key={i}>{p}</span>))
 }
 
-export function Bubble({ text, button, payButton = null, image = null }) {
+export function Bubble({ text, button, payButton = null }) {
   return (
     <div className="rounded-xl bg-[#efeae2] p-3">
       <div className="max-w-[92%] overflow-hidden rounded-lg rounded-tl-none bg-white text-[13px] leading-relaxed text-gray-900 shadow-xs">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {image && <img src={image} alt="Picture in the message" className="block w-full p-1 [border-radius:0.6rem]" />}
         <p className="whitespace-pre-wrap break-words px-3 py-2"><WaText text={text} /></p>
         {[button, payButton].filter(Boolean).map(b => (
           <p key={b} className="flex items-center justify-center gap-1.5 border-t border-gray-100 px-3 py-2 text-[13px] font-medium text-[#0b7cba]">
