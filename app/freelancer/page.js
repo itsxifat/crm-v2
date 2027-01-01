@@ -11,6 +11,8 @@ import EmptyState from '@/components/ui/EmptyState'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import PaymentsList from '@/components/freelancers/PaymentsList'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
 
@@ -111,7 +113,7 @@ export default function FreelancerDashboard() {
   if (loading) return <PageLoader />
   if (!data) return null
 
-  const { freelancer, assignments, salaryPayouts = [], summary } = data
+  const { freelancer, assignments, payments = [], summary } = data
 
   return (
     <div className="space-y-6">
@@ -154,7 +156,8 @@ export default function FreelancerDashboard() {
         {assignments.length === 0 ? (
           <EmptyState icon={FolderOpen} title="No engagements yet" />
         ) : (
-          <>
+          <FilteredList rows={assignments} date={a => a.createdAt} placeholder="Project ID or name…" dateLabel="Any day"
+            text={a => [a.projectId?.name, a.projectId?.projectCode, a.projectId?.venture, humanize(a.status), PAYMENT_STATUS_LABEL[a.paymentStatus]?.label]}>{shown => (<>
             {/* Desktop table */}
             <div className="hidden md:block">
               <Table>
@@ -169,7 +172,7 @@ export default function FreelancerDashboard() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {assignments.map(a => {
+                  {shown.map(a => {
                     const id = a.id ?? a._id
                     const pay = PAYMENT_STATUS_LABEL[a.paymentStatus] ?? PAYMENT_STATUS_LABEL.PENDING
                     return (
@@ -213,7 +216,7 @@ export default function FreelancerDashboard() {
 
             {/* Mobile cards */}
             <div className="divide-y divide-gray-100 md:hidden">
-              {assignments.map(a => {
+              {shown.map(a => {
                 const id = a.id ?? a._id
                 const pay = PAYMENT_STATUS_LABEL[a.paymentStatus] ?? PAYMENT_STATUS_LABEL.PENDING
                 return (
@@ -247,40 +250,17 @@ export default function FreelancerDashboard() {
                 )
               })}
             </div>
-          </>
+          </>)}</FilteredList>
         )}
       </Card>
 
-      {/* Salary payouts */}
-      {salaryPayouts.length > 0 && (
-        <Card className="overflow-hidden">
-          <CardHeader className="border-b border-gray-100">
-            <CardTitle>Salary payouts</CardTitle>
-          </CardHeader>
-          <Table className="min-w-[420px]">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Period</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {salaryPayouts.map(p => (
-                <TableRow key={p.id ?? p._id}>
-                  <TableCell>{p.period}</TableCell>
-                  <TableCell className="text-right font-medium tabular-nums text-gray-900">{formatCurrency(p.amount, p.currency)}</TableCell>
-                  <TableCell>
-                    <Badge variant={p.status === 'PAID' ? 'success' : p.status === 'CANCELLED' ? 'danger' : 'warning'}>
-                      {humanize(p.status)}
-                    </Badge>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
-      )}
+      {/* Payments: project work, salary and direct expenses, each with its project ID */}
+      <Card className="overflow-hidden">
+        <CardHeader className="border-b border-gray-100">
+          <CardTitle>Payments</CardTitle>
+        </CardHeader>
+        <PaymentsList payments={payments} />
+      </Card>
     </div>
   )
 }

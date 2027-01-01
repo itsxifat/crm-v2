@@ -20,6 +20,7 @@ import { BIN_REGEX, TIN_REGEX, normalizeBin } from '@/lib/tax/catalog'
 import { syncSoon } from '@/lib/encloud/sync'
 import { PRODUCT_USER, customersOnly } from '@/lib/products/catalog'
 import { z } from 'zod'
+import { rangeFromParams } from '@/lib/dateRange'
 
 // ── Tax identity (BIN / e-TIN / VAT status / withholding behaviour) ──────────
 // Blank strings are stored as null. BIN accepts 9 or 13 digits (stored as
@@ -67,6 +68,9 @@ export async function GET(request) {
     if (priority)   filter.priority     = priority
     if (kycStatus)  filter['kyc.status'] = kycStatus
     if (clientType) filter.clientType   = clientType
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) filter.createdAt = range
     if (search) {
       // Match the linked user (name/email/phone) OR client-level fields. All
       // plaintext now, so substring search works directly — including company.

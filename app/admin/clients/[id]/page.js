@@ -23,11 +23,13 @@ import { usePermission } from '@/components/auth/Can'
 import ClientMembersPanel from '@/components/admin/clients/ClientMembersPanel'
 import CustomerCompaniesPanel from '@/components/admin/clients/CustomerCompaniesPanel'
 import ClientFilesCard from '@/components/admin/clients/ClientFilesCard'
+import ClientProductsCard from '@/components/support/ClientProductsCard'
 import CallButton from '@/components/telephony/CallButton'
 import CallLogList from '@/components/telephony/CallLogList'
 import { BIN_REGEX, normalizeBin } from '@/lib/tax/catalog'
 import { isVatQuotation } from '@/lib/quotation'
 import { isProductUser, clientHref } from '@/lib/products/catalog'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const VAT_REG_LABELS = {
   REGISTERED:   'VAT registered',
@@ -421,6 +423,7 @@ export default function ClientDetailPage() {
               </CardContent>
             </Card>
 
+            <ClientProductsCard clientId={id} name={data.company || user?.name} />
             <ClientFilesCard clientId={id} />
           </div>
         </div>
@@ -453,25 +456,27 @@ export default function ClientDetailPage() {
           {projects.length === 0 ? (
             <EmptyState icon={FolderOpen} title="No projects yet" />
           ) : (
-            <div className="divide-y divide-gray-100">
-              {projects.map((p) => (
-                <Link key={p.id ?? p._id} href={`/admin/projects/${p.id ?? p._id}`} className={`${listRow} px-5 py-3.5`}>
-                  <FolderOpen className="size-4 shrink-0 text-gray-400" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-gray-900">{p.name}</p>
-                    {p.description && <p className="mt-0.5 truncate text-xs text-muted-foreground">{p.description}</p>}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-3">
-                    {p.deadline && (
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        {new Date(p.deadline).toLocaleDateString()}
-                      </span>
-                    )}
-                    <Badge status={p.status} />
-                  </div>
-                </Link>
-              ))}
-            </div>
+            <FilteredList rows={projects} text={p => [p.name, p.projectCode, p.description, p.status]} date={p => p.deadline ?? p.createdAt} placeholder="Project ID or name…" dateLabel="Any deadline">{shown => (
+              <div className="divide-y divide-gray-100">
+                {shown.map((p) => (
+                  <Link key={p.id ?? p._id} href={`/admin/projects/${p.id ?? p._id}`} className={`${listRow} px-5 py-3.5`}>
+                    <FolderOpen className="size-4 shrink-0 text-gray-400" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-gray-900">{p.name}</p>
+                      {p.description && <p className="mt-0.5 truncate text-xs text-muted-foreground">{p.description}</p>}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                      {p.deadline && (
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {new Date(p.deadline).toLocaleDateString()}
+                        </span>
+                      )}
+                      <Badge status={p.status} />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}</FilteredList>
           )}
         </Card>
       )}
@@ -482,32 +487,34 @@ export default function ClientDetailPage() {
           {invoices.length === 0 ? (
             <EmptyState icon={FileText} title="No invoices yet" />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Invoice</TableHead>
-                  <TableHead>Issued</TableHead>
-                  <TableHead>Due</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead className="pl-6">Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {invoices.map((inv) => (
-                  <TableRow key={inv.id ?? inv._id}>
-                    <TableCell>
-                      <Link href={`/admin/invoices/${inv.id ?? inv._id}`} className="font-medium text-gray-900 hover:underline underline-offset-4">
-                        {inv.invoiceNumber}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground tabular-nums">{new Date(inv.issueDate).toLocaleDateString()}</TableCell>
-                    <TableCell className="text-muted-foreground tabular-nums">{inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : '—'}</TableCell>
-                    <TableCell className="text-right font-medium text-gray-900 tabular-nums">{inv.currency && inv.currency !== 'BDT' ? `${inv.currency} ` : '৳'}{Number(inv.total ?? 0).toLocaleString()}</TableCell>
-                    <TableCell className="pl-6"><Badge status={inv.status} /></TableCell>
+            <FilteredList rows={invoices} text={i => [i.invoiceNumber, i.status, i.total]} date={i => i.issueDate} placeholder="Invoice number…" dateLabel="Issued any day">{shown => (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Invoice</TableHead>
+                    <TableHead>Issued</TableHead>
+                    <TableHead>Due</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                    <TableHead className="pl-6">Status</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {shown.map((inv) => (
+                    <TableRow key={inv.id ?? inv._id}>
+                      <TableCell>
+                        <Link href={`/admin/invoices/${inv.id ?? inv._id}`} className="font-medium text-gray-900 hover:underline underline-offset-4">
+                          {inv.invoiceNumber}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground tabular-nums">{new Date(inv.issueDate).toLocaleDateString()}</TableCell>
+                      <TableCell className="text-muted-foreground tabular-nums">{inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : '—'}</TableCell>
+                      <TableCell className="text-right font-medium text-gray-900 tabular-nums">{inv.currency && inv.currency !== 'BDT' ? `${inv.currency} ` : '৳'}{Number(inv.total ?? 0).toLocaleString()}</TableCell>
+                      <TableCell className="pl-6"><Badge status={inv.status} /></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}</FilteredList>
           )}
         </Card>
       )}
@@ -528,41 +535,43 @@ export default function ClientDetailPage() {
           {quotations.length === 0 ? (
             <EmptyState icon={FileEdit} title="No proposals yet" />
           ) : (
-            <div className="divide-y divide-gray-100">
-              {quotations.map((q) => (
-                <Link
-                  key={q.id}
-                  href={`/admin/quotations/${q.id}`}
-                  className={`${listRow} justify-between px-5 py-3.5`}
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <FileEdit className="size-4 shrink-0 text-gray-400" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-gray-900">{q.quotationNumber}</p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {q.issueDate ? new Date(q.issueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
-                        {q.validUntil ? ` · valid until ${new Date(q.validUntil).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
-                      </p>
+            <FilteredList rows={quotations} text={q => [q.quotationNumber, q.title, q.status, q.total]} date={q => q.issueDate ?? q.createdAt} placeholder="Proposal number…" dateLabel="Issued any day">{shown => (
+              <div className="divide-y divide-gray-100">
+                {shown.map((q) => (
+                  <Link
+                    key={q.id}
+                    href={`/admin/quotations/${q.id}`}
+                    className={`${listRow} justify-between px-5 py-3.5`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <FileEdit className="size-4 shrink-0 text-gray-400" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-gray-900">{q.quotationNumber}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {q.issueDate ? new Date(q.issueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                          {q.validUntil ? ` · valid until ${new Date(q.validUntil).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-3">
-                    <span className="text-right">
-                      <span className="block text-sm font-medium text-gray-900 tabular-nums">
-                        {q.currency === 'BDT' ? '৳' : q.currency} {(q.total ?? 0).toLocaleString()}
-                      </span>
-                      {isVatQuotation(q) && (
-                        <span className="block text-[11px] text-muted-foreground">
-                          {Number(q.vatAmount) > 0 ? 'incl. VAT'
-                            : q.vatTreatment === 'ZERO_RATED' ? 'Zero-rated'
-                            : q.vatTreatment === 'EXEMPT' ? 'VAT exempt' : 'No VAT charged'}
+                    <div className="flex shrink-0 items-center gap-3">
+                      <span className="text-right">
+                        <span className="block text-sm font-medium text-gray-900 tabular-nums">
+                          {q.currency === 'BDT' ? '৳' : q.currency} {(q.total ?? 0).toLocaleString()}
                         </span>
-                      )}
-                    </span>
-                    <Badge variant={QUOTATION_VARIANT[q.status] ?? 'default'}>{q.status}</Badge>
-                  </div>
-                </Link>
-              ))}
-            </div>
+                        {isVatQuotation(q) && (
+                          <span className="block text-[11px] text-muted-foreground">
+                            {Number(q.vatAmount) > 0 ? 'incl. VAT'
+                              : q.vatTreatment === 'ZERO_RATED' ? 'Zero-rated'
+                              : q.vatTreatment === 'EXEMPT' ? 'VAT exempt' : 'No VAT charged'}
+                          </span>
+                        )}
+                      </span>
+                      <Badge variant={QUOTATION_VARIANT[q.status] ?? 'default'}>{q.status}</Badge>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}</FilteredList>
           )}
         </Card>
       )}
@@ -573,18 +582,20 @@ export default function ClientDetailPage() {
           {agreements.length === 0 ? (
             <EmptyState icon={FileCheck} title="No agreements yet" />
           ) : (
-            <div className="divide-y divide-gray-100">
-              {agreements.map((a) => (
-                <div key={a.id ?? a._id} className="flex items-center gap-3 px-5 py-3.5">
-                  <FileCheck className="size-4 shrink-0 text-gray-400" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-gray-900">{a.title}</p>
-                    {a.createdAt && <p className="mt-0.5 text-xs text-muted-foreground">{new Date(a.createdAt).toLocaleDateString()}</p>}
+            <FilteredList rows={agreements} text={a => [a.title, a.status]} date={a => a.createdAt} placeholder="Agreement…" dateLabel="Any day">{shown => (
+              <div className="divide-y divide-gray-100">
+                {shown.map((a) => (
+                  <div key={a.id ?? a._id} className="flex items-center gap-3 px-5 py-3.5">
+                    <FileCheck className="size-4 shrink-0 text-gray-400" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-gray-900">{a.title}</p>
+                      {a.createdAt && <p className="mt-0.5 text-xs text-muted-foreground">{new Date(a.createdAt).toLocaleDateString()}</p>}
+                    </div>
+                    <Badge status={a.status} />
                   </div>
-                  <Badge status={a.status} />
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}</FilteredList>
           )}
         </Card>
       )}
@@ -678,22 +689,24 @@ export default function ClientDetailPage() {
           {documents.length === 0 ? (
             <EmptyState icon={FileText} title="No documents yet" />
           ) : (
-            <div className="divide-y divide-gray-100">
-              {documents.map((d) => (
-                <div key={d.id ?? d._id} className="flex items-center gap-3 px-5 py-3.5">
-                  <FileText className="size-4 shrink-0 text-gray-400" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-gray-900">{d.title ?? d.name}</p>
-                    {d.createdAt && <p className="mt-0.5 text-xs text-muted-foreground">{new Date(d.createdAt).toLocaleDateString()}</p>}
+            <FilteredList rows={documents} text={d => [d.title, d.name, d.category]} date={d => d.createdAt} placeholder="Document…" dateLabel="Any day">{shown => (
+              <div className="divide-y divide-gray-100">
+                {shown.map((d) => (
+                  <div key={d.id ?? d._id} className="flex items-center gap-3 px-5 py-3.5">
+                    <FileText className="size-4 shrink-0 text-gray-400" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-gray-900">{d.title ?? d.name}</p>
+                      {d.createdAt && <p className="mt-0.5 text-xs text-muted-foreground">{new Date(d.createdAt).toLocaleDateString()}</p>}
+                    </div>
+                    {d.fileUrl && /^(\/|https?:\/\/)/i.test(d.fileUrl) && (
+                      <a href={d.fileUrl} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'ghost', size: 'xs' })}>
+                        Open <ExternalLink />
+                      </a>
+                    )}
                   </div>
-                  {d.fileUrl && /^(\/|https?:\/\/)/i.test(d.fileUrl) && (
-                    <a href={d.fileUrl} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'ghost', size: 'xs' })}>
-                      Open <ExternalLink />
-                    </a>
-                  )}
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}</FilteredList>
           )}
         </Card>
       )}

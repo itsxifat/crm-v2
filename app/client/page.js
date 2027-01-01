@@ -2,12 +2,12 @@ import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
-import { Project, Invoice, Milestone } from '@/models'
+import { Project, Invoice, Milestone, SupportTicket } from '@/models'
 import { resolveActiveClient } from '@/lib/clientAccess'
 import Link from 'next/link'
 import {
   FolderOpen, FileText, Wallet, AlertCircle,
-  ArrowRight, Clock,
+  ArrowRight, Clock, LifeBuoy,
 } from 'lucide-react'
 import ProjectStatusBadge from '@/components/portals/ProjectStatusBadge'
 import { sumInvoiceMoneyBDT, INVOICE_MONEY_FIELDS } from '@/lib/clientStats'
@@ -19,6 +19,8 @@ import EmptyState from '@/components/ui/EmptyState'
 import { Card } from '@/components/ui/Card'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { buttonVariants } from '@/components/ui/Button'
+import { ClientTicketRows } from '@/components/support/ClientTickets'
+import { clientRows } from '@/lib/support/serialize'
 
 // Non-terminal statuses — what a client thinks of as "active / ongoing" work.
 // Everything except DELIVERED / CANCELLED / RENEWED.
@@ -74,10 +76,10 @@ export default async function ClientDashboard() {
 
   let activeProjects = [], invoices = [],
       activeCount = 0, pendingInvoicesCount = 0,
-      billableInvoices = []
+      billableInvoices = [], tickets = []
 
   if (hasCompany) {
-    ;[activeProjects, invoices, activeCount, pendingInvoicesCount, billableInvoices] = await Promise.all([
+    ;[activeProjects, invoices, activeCount, pendingInvoicesCount, billableInvoices, tickets] = await Promise.all([
       Project.find({ clientId, status: { $in: ACTIVE_STATUSES } })
         .select('name description status projectType deadline currentPeriodEnd updatedAt')
         .sort({ updatedAt: -1 })
@@ -93,7 +95,10 @@ export default async function ClientDashboard() {
       // Every issued, non-cancelled invoice — money received on partially paid /
       // overdue invoices counts towards Total Paid too.
       Invoice.find({ clientId, status: { $nin: ['CANCELLED', 'DRAFT'] } }).select(INVOICE_MONEY_FIELDS).lean(),
+      SupportTicket.find({ clientId, status: { $ne: 'RESOLVED' } }).sort({ lastMessageAt: -1 }).limit(4).lean(),
     ])
+    // Rendered by a client component: plain values only.
+    tickets = JSON.parse(JSON.stringify(await clientRows(tickets, session)))
   }
 
   // Attach the next open milestone for each active project card.
@@ -129,6 +134,7 @@ export default async function ClientDashboard() {
         description={client?.company
           ? <>{client.company}{client.clientCode && <span className="text-gray-400"> · {client.clientCode}</span>}</>
           : undefined}
+        actions={hasCompany && <Link href="/client/support/new" className={buttonVariants()}><LifeBuoy /> Get support</Link>}
       />
 
       {/* Stats */}
@@ -137,6 +143,14 @@ export default async function ClientDashboard() {
           <StatsCard key={label} title={label} value={value} icon={icon} color={color} />
         ))}
       </div>
+
+      {/* Support tickets that are still open */}
+      {tickets.length > 0 && (
+        <section>
+          <SectionHeader title="Open tickets" href="/client/support" />
+          <Card className="overflow-hidden"><ClientTicketRows rows={tickets} /></Card>
+        </section>
+      )}
 
       {/* Active projects */}
       <section>

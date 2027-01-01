@@ -98,3 +98,8 @@ export { default as OrganizerNote }         from './OrganizerNote.js'
 export { default as MobileDevice }          from './MobileDevice.js'
 export { default as PushPreference }        from './PushPreference.js'
 export { default as PushBroadcast }         from './PushBroadcast.js'
+
+// ── Support tickets ──
+export { default as SupportTicket }         from './SupportTicket.js'
+export { default as TicketMessage }         from './TicketMessage.js'
+export { default as TicketTask }            from './TicketTask.js'

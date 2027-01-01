@@ -15,6 +15,7 @@ import { parseDhakaDay } from '@/lib/dhakaTime'
 import { getConfig } from '@/lib/getConfig'
 import { isOnProjectTeam, canAccessProject } from '@/lib/projectAccess'
 import { isValidUnit, ventureUnit, projectVentureIds, checkSplitInput } from '@/lib/units'
+import { payeeClauses, projectClauses } from '@/lib/moneySearch'
 
 const ORIGINS = ['PROJECT', 'FREELANCER', 'AGENCY', 'VENDOR', 'SALARY', 'REIMBURSEMENT', 'OTHER']
 const STATUSES = ['PENDING', 'PAID', 'AUTHORIZED', 'REJECTED']
@@ -91,7 +92,11 @@ export async function GET(request) {
     if (mine || !canConfirm) filter.submittedBy = session.user.id
     if (search) {
       const rx = ciContains(search)
-      filter.$and = [{ $or: [{ title: rx }, { expenseId: rx }, { paidToName: rx }, { notes: rx }] }]
+      const [projects, payees] = await Promise.all([projectClauses(search), payeeClauses(search)])
+      filter.$and = [{ $or: [
+        { title: rx }, { expenseId: rx }, { expenseInvoiceNo: rx }, { paymentTxnId: rx }, { paidToName: rx }, { notes: rx },
+        ...projects, ...payees,
+      ] }]
     }
 
     const [expenses, total] = await Promise.all([
@@ -101,7 +106,7 @@ export async function GET(request) {
         .populate('submittedBy', 'name avatar email')
         .populate('reviewedBy', 'name')
         .populate({ path: 'accountId', select: 'name type bankName last4 mfsProvider currency status' })
-        .populate({ path: 'projectId', select: 'name venture ventures clientId', populate: { path: 'clientId', select: 'company clientCode userId', populate: { path: 'userId', select: 'name' } } }),
+        .populate({ path: 'projectId', select: 'name projectCode venture ventures clientId', populate: { path: 'clientId', select: 'company clientCode userId', populate: { path: 'userId', select: 'name' } } }),
       ProjectExpense.countDocuments(filter),
     ])
 

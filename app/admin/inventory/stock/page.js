@@ -29,6 +29,8 @@ import MovementModal from './_components/MovementModal'
 import ItemHistoryModal from './_components/ItemHistoryModal'
 import MovementsTab from './_components/MovementsTab'
 import { ITEM_STATUS_META, qtyText, tk } from './_components/stockShared'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const STATUS_FILTERS = [
   { value: 'active', label: 'Active' },
@@ -60,6 +62,7 @@ function StockPage() {
 
   const [search, setSearch] = useState('')
   const [categoryId, setCategoryId] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
   const [lowOnly, setLowOnly] = useState(searchParams.get('lowStock') === '1')
   const [status, setStatus] = useState('active')
   const [sort, setSort] = useState('name')
@@ -74,7 +77,7 @@ function StockPage() {
   const [deleteItem, setDeleteItem] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  const filterKey = JSON.stringify({ search, categoryId, lowOnly, status, sort })
+  const filterKey = JSON.stringify({ search, categoryId, lowOnly, status, sort, range })
   const lastKey = useRef(filterKey)
   useEffect(() => {
     if (lastKey.current !== filterKey) { lastKey.current = filterKey; setPage(1) }
@@ -85,9 +88,10 @@ function StockPage() {
     if (search) qs.set('search', search)
     if (categoryId) qs.set('categoryId', categoryId)
     if (lowOnly) qs.set('lowStock', '1')
+    addRange(qs, range)
     for (const [k, v] of Object.entries(extra)) qs.set(k, String(v))
     return qs
-  }, [status, sort, search, categoryId, lowOnly])
+  }, [status, sort, search, categoryId, lowOnly, range])
 
   const load = useCallback(async () => {
     const id = ++seq.current
@@ -176,7 +180,7 @@ function StockPage() {
 
   const canAssign = can('inventory.assign')
   const canManage = can('inventory.manage')
-  const hasFilters = Boolean(search || categoryId || lowOnly || status !== 'active')
+  const hasFilters = Boolean(search || categoryId || lowOnly || status !== 'active' || range.from || range.to)
 
   const columns = [
     {
@@ -270,6 +274,7 @@ function StockPage() {
         <>
           <div className="flex flex-wrap items-center gap-2">
             <SearchInput value={search} onChange={setSearch} placeholder="Search SKU or name…" className="w-full sm:w-64" />
+            <DateRange value={range} onChange={setRange} label="Added any day" />
             <FilterSelect value={categoryId} onChange={v => setCategoryId(v ?? '')} options={consumableCats.map(c => ({ value: c.id, label: c.name }))} placeholder="All categories" />
             <FilterSelect value={status} onChange={v => setStatus(v || 'active')} options={STATUS_FILTERS} placeholder="Active" />
             <FilterSelect value={sort} onChange={v => setSort(v || 'name')} options={SORT_OPTIONS} placeholder="Sort" />
@@ -278,7 +283,7 @@ function StockPage() {
               Low / out of stock
             </label>
             {hasFilters && (
-              <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setCategoryId(''); setLowOnly(false); setStatus('active') }}>
+              <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setCategoryId(''); setLowOnly(false); setStatus('active'); setRange(NO_RANGE) }}>
                 <RotateCcw /> Reset
               </Button>
             )}

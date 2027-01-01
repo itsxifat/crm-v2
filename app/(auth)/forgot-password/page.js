@@ -77,6 +77,12 @@ export default function ForgotPasswordPage() {
   const [cooldown, setCooldown] = useState(0)
   const verifying = useRef(false)
 
+  // An invitation link can bring the address along (?email=), so it need not be typed.
+  useEffect(() => {
+    const given = new URLSearchParams(window.location.search).get('email')
+    if (given) setEmail(given.slice(0, 200))
+  }, [])
+
   useEffect(() => {
     if (cooldown <= 0) return
     const t = setTimeout(() => setCooldown(c => c - 1), 1000)

@@ -10,6 +10,8 @@ import PageHeader from '@/components/ui/PageHeader'
 import Badge from '@/components/ui/Badge'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
+import ListFilters from '@/components/ui/ListFilters'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const fmtAgo = (d) => {
   const diff = Date.now() - new Date(d).getTime()
@@ -27,18 +29,22 @@ export default function NotificationsPage() {
   const [markingAll, setMarkingAll] = useState(false)
   const [page,   setPage]   = useState(1)
   const [total,  setTotal]  = useState(0)
+  const [search, setSearch] = useState('')
+  const [range,  setRange]  = useState(NO_RANGE)
   const limit = 25
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const res  = await fetch(`/api/notifications?page=${page}&limit=${limit}`)
+      const p = addRange(new URLSearchParams({ page: String(page), limit: String(limit) }), range)
+      if (search.trim()) p.set('search', search.trim())
+      const res  = await fetch(`/api/notifications?${p}`)
       const json = await res.json()
       setNotifications(json.data ?? [])
       setTotal(json.meta?.total ?? 0)
     } catch { toast.error("Couldn't load notifications") }
     finally { setLoading(false) }
-  }, [page])
+  }, [page, search, range])
 
   useEffect(() => { load() }, [load])
 
@@ -78,11 +84,13 @@ export default function NotificationsPage() {
         )}
       />
 
+      <ListFilters search={search} onSearch={v => { setSearch(v); setPage(1) }} range={range} onRange={r => { setRange(r); setPage(1) }} debounceMs={300} />
+
       <Card className="overflow-hidden">
         {loading ? (
           <div className="flex justify-center py-16"><LoadingSpinner /></div>
         ) : notifications.length === 0 ? (
-          <EmptyState icon={Bell} title="No notifications" />
+          <EmptyState icon={Bell} title={search.trim() || range.from || range.to ? 'No results' : 'No notifications'} />
         ) : (
           <div className="divide-y divide-gray-100">
             {notifications.map(n => (

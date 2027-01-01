@@ -5,10 +5,11 @@ import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { AuditLog } from '@/models'
 import { requirePerm } from '@/lib/rbac'
-import { parseDhakaDay } from '@/lib/dhakaTime'
+import { rangeFromParams } from '@/lib/dateRange'
+import { ciContains } from '@/lib/searchMatch'
 
 // GET /api/activity-logs
-// Query params: userId, action, userRole, from, to, page (default 1), limit (default 25)
+// Query params: userId, action, userRole, search, from, to, page (default 1), limit (default 25)
 export async function GET(request) {
   try {
     const session = await getServerSession(authOptions)
@@ -22,8 +23,6 @@ export async function GET(request) {
     const userId   = searchParams.get('userId')
     const action   = searchParams.get('action')
     const userRole = searchParams.get('userRole')
-    const from     = searchParams.get('from')
-    const to       = searchParams.get('to')
     const page     = Math.max(1, parseInt(searchParams.get('page')  ?? '1',  10))
     const limit    = Math.min(100, parseInt(searchParams.get('limit') ?? '25', 10))
     const skip     = (page - 1) * limit
@@ -32,20 +31,15 @@ export async function GET(request) {
     if (userId)   filter.userId   = userId
     if (action)   filter.action   = action
     if (userRole) filter.userRole = userRole
-    if (from || to) {
-      // Bare 'YYYY-MM-DD' values are whole Asia/Dhaka calendar days, so the
-      // selected end day is included in full.
-      filter.createdAt = {}
-      if (from) {
-        const day = parseDhakaDay(from)
-        filter.createdAt.$gte = day ? day.start : new Date(from)
-      }
-      if (to) {
-        const day = parseDhakaDay(to)
-        if (day) filter.createdAt.$lt  = day.next
-        else     filter.createdAt.$lte = new Date(to)
-      }
+    const search = (searchParams.get('search') ?? '').trim().slice(0, 100)
+    if (search) {
+      const rx = ciContains(search)
+      filter.$or = [{ entity: rx }, { action: rx }, { entityId: rx }, { ipAddress: rx }, { changes: rx }]
     }
+    // Whole Asia/Dhaka calendar days; the last day is included in full.
+    const { range, error: rangeError } = rangeFromParams(searchParams, { from: 'from', to: 'to' })
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) filter.createdAt = range
 
     const [logs, total] = await Promise.all([
       AuditLog.find(filter)

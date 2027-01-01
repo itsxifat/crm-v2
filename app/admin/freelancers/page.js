@@ -18,6 +18,8 @@ import ActionMenu from '@/components/ui/ActionMenu'
 import FreelancerModal from '@/components/admin/freelancers/FreelancerModal'
 import InviteCredentialsModal from '@/components/admin/freelancers/InviteCredentialsModal'
 import { formatCurrency } from '@/lib/utils'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 function SkillTags({ skills }) {
   if (!skills) return <span className="text-xs text-gray-400">—</span>
@@ -78,6 +80,7 @@ export default function FreelancersPage() {
   const [loading,     setLoading]     = useState(true)
   const [search,      setSearch]      = useState('')
   const [page,        setPage]        = useState(1)
+  const [range, setRange] = useState(NO_RANGE)
   const [activity,    setActivity]    = useState('all') // all | active | inactive
   const [verify,      setVerify]      = useState('all') // all | pending | verified | unverified
   const [modalOpen,   setModalOpen]   = useState(false)
@@ -88,6 +91,7 @@ export default function FreelancersPage() {
     setLoading(true)
     try {
       const params = new URLSearchParams({ page, limit: 20, type: 'FREELANCER' })
+      addRange(params, range)
       if (search) params.set('search', search)
       if (verify !== 'all') params.set('verification', verify)
       if (activity !== 'all') params.set('activity', activity)
@@ -101,7 +105,7 @@ export default function FreelancersPage() {
     } finally {
       setLoading(false)
     }
-  }, [page, search, verify, activity])
+  }, [page, search, verify, activity, range])
 
   useEffect(() => { fetchFreelancers() }, [fetchFreelancers])
 
@@ -171,6 +175,7 @@ export default function FreelancersPage() {
             placeholder="Search…"
             className="w-full sm:w-64"
           />
+          <DateRange value={range} onChange={r => { setRange(r); setPage(1) }} label="Joined any day" />
           <Tabs
             size="sm"
             value={verify}

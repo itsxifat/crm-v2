@@ -11,6 +11,8 @@ import { parseDhakaDay, dhakaDayKey } from '@/lib/dhakaTime'
 import { createTransfer, PAYMENT_CHANNEL_VALUES } from '@/lib/finance/ledger'
 import { errorResponse, optMoney, reqMoney } from '../accounts/[id]/_lib/accountData'
 import { findTransfers, findTransfer, accountMatch } from './_lib/transfers'
+import { ciContains } from '@/lib/searchMatch'
+import { MoneyAccount, Transaction } from '@/models'
 
 // Reconcilers see the accounts, statements and reconciliations — and this read-only list on the same pages.
 const VIEW_PERMS = ['finance.accounts.view', 'finance.accounts.manage', 'finance.accounts.reconcile']
@@ -38,7 +40,7 @@ const transferSchema = z.object({
   }).nullable().optional(),
 }).refine(d => d.fromAccountId !== d.toAccountId, { message: 'Choose two different accounts', path: ['toAccountId'] })
 
-// GET /api/finance/transfers?accountId=&startDate=&endDate=&page=1&limit=20
+// GET /api/finance/transfers?accountId=&search=&startDate=&endDate=&page=1&limit=20
 // → { data: [{ transferId, date, from, to, amount, currency, toAmount, toCurrency, fee, channel,
 //              reference, description, cheque, legs, isReversal, reversedByTransferId, createdBy }], meta }
 export async function GET(request) {
@@ -65,6 +67,20 @@ export async function GET(request) {
       match.date = {}
       if (startDate) match.date.$gte = parseDhakaDay(startDate).start
       if (endDate) match.date.$lt = parseDhakaDay(endDate).next
+    }
+
+    const search = (searchParams.get('search') ?? '').trim().slice(0, 100)
+    if (search) {
+      // A hit on one leg finds the whole transfer, so look the transfers up first.
+      const rx = ciContains(search)
+      const named = await MoneyAccount.find({ name: rx }).select('_id').lean()
+      match.transferId = { $in: (await Transaction.distinct('transferId', {
+        transferId: { $ne: null },
+        $or: [
+          { description: rx }, { txnId: rx }, { reference: rx }, { 'cheque.no': rx }, { 'cheque.bank': rx },
+          ...(named.length ? [{ accountId: { $in: named.map(a => a._id) } }] : []),
+        ],
+      })).filter(Boolean) }
     }
 
     const { rows, total } = await findTransfers(match, { skip: (page - 1) * limit, limit })

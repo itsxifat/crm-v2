@@ -5,6 +5,8 @@ import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { WhatsAppMessage } from '@/models'
 import { messageJson } from '@/lib/whatsapp/view'
+import { rangeFromParams } from '@/lib/dateRange'
+import { ciContains } from '@/lib/searchMatch'
 
 const FILTERS = {
   all:      {},
@@ -13,7 +15,7 @@ const FILTERS = {
   auto:     { direction: 'OUT', trigger: 'AUTO' },
 }
 
-// GET /api/settings/whatsapp/messages?filter=all|failed|replies|auto&limit=50&before=<iso>
+// GET /api/settings/whatsapp/messages?filter=all|failed|replies|auto&search=&startDate=&endDate=&limit=50&before=<iso>
 // The latest WhatsApp messages, both ways (Configuration → WhatsApp → Message log).
 export async function GET(request) {
   try {
@@ -23,8 +25,21 @@ export async function GET(request) {
     const filter = FILTERS[sp.get('filter')] ?? FILTERS.all
     const limit = Math.min(100, Math.max(1, Number(sp.get('limit')) || 50))
     const before = sp.get('before') ? new Date(sp.get('before')) : null
+    const { range, error } = rangeFromParams(sp)
+    if (error) return NextResponse.json({ error }, { status: 400 })
+    const search = (sp.get('search') ?? '').trim().slice(0, 100)
+    const and = [filter]
+    if (before && !Number.isNaN(before.getTime())) and.push({ createdAt: { $lt: before } })
+    if (range) and.push({ createdAt: range })
+    if (search) {
+      const rx = ciContains(search)
+      // Numbers are stored in full international form, so 017… must find 88017….
+      const digits = search.replace(/[\s\-()+]/g, '')
+      const number = /^\d{3,}$/.test(digits) ? { $regex: digits.replace(/^(?:00)?880/, '').replace(/^0/, '') } : null
+      and.push({ $or: [{ toName: rx }, { text: rx }, { 'template.name': rx }, { 'error.message': rx }, ...(number ? [{ to: number }, { from: number }] : [])] })
+    }
     await connectDB()
-    const rows = await WhatsAppMessage.find({ ...filter, ...(before && !Number.isNaN(before.getTime()) ? { createdAt: { $lt: before } } : {}) })
+    const rows = await WhatsAppMessage.find({ $and: and })
       .sort({ createdAt: -1 }).limit(limit + 1)
       .populate('createdBy', 'name')
       .populate('invoiceId', 'invoiceNumber')

@@ -6,7 +6,7 @@ import Link from 'next/link'
 import toast from 'react-hot-toast'
 import {
   ArrowLeft, Mail, Phone, Clock, Pencil, Ban, RotateCcw,
-  CheckCircle2, Send, BadgeCheck, FileText, XCircle, Briefcase, Wallet,
+  CheckCircle2, Send, BadgeCheck, FileText, XCircle, Briefcase,
 } from 'lucide-react'
 import Avatar from '@/components/ui/Avatar'
 import Badge from '@/components/ui/Badge'
@@ -19,6 +19,8 @@ import { Table, TableHeader, TableBody, TableFooter, TableRow, TableHead, TableC
 import FreelancerModal from '@/components/admin/freelancers/FreelancerModal'
 import DetailsCard from '@/components/details/DetailsCard'
 import { formatCurrency } from '@/lib/utils'
+import PaymentsList from '@/components/freelancers/PaymentsList'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const TABS = ['Overview', 'Engagements', 'Payments', 'Timesheets']
 
@@ -343,12 +345,11 @@ export default function FreelancerDetailPage() {
   }
 
   const {
-    userId: user, assignments = [], salaryPayouts = [], timesheets = [], finance = {},
+    userId: user, assignments = [], salaryPayouts = [], payments = [], timesheets = [], finance = {},
   } = data
   const isSalary = data.employmentMode === 'SALARY'
   const disabled = data.disabledAt || user?.isActive === false
-  const totalHours = timesheets.reduce((s, t) => s + (t.hours ?? 0), 0)
-  const paidHistory = assignments.filter(a => a.paymentStatus === 'PAID')
+  const hoursOf = (rows) => rows.reduce((s, t) => s + (t.hours ?? 0), 0)
 
   return (
     <div className="space-y-6">
@@ -477,58 +478,60 @@ export default function FreelancerDetailPage() {
             {assignments.length === 0 ? (
               <EmptyState icon={Briefcase} title="No engagements yet" />
             ) : (
-              <Table className="min-w-[640px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Project</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead>Stage</TableHead>
-                    <TableHead>Payment</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {assignments.map(a => {
-                    const aid = a.id ?? a._id
-                    const pay = PAY_LABEL[a.paymentStatus] ?? PAY_LABEL.PENDING
-                    return (
-                      <TableRow key={aid}>
-                        <TableCell>
-                          <p className="font-medium text-gray-900">{a.projectId?.name ?? '—'}</p>
-                          {a.projectId?.projectCode && <p className="font-mono text-xs text-muted-foreground">{a.projectId.projectCode}</p>}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-right font-medium tabular-nums text-gray-900">
-                          {a.paymentAmount ? formatCurrency(a.paymentAmount, a.currency) : '—'}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={ASSIGN_VARIANT[a.status] ?? 'default'}>{a.status?.replace('_', ' ')}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={pay.variant}>{pay.label}</Badge>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(a.createdAt)}</TableCell>
-                        <TableCell>
-                          {['ACCEPTED', 'IN_PROGRESS'].includes(a.status) && (
-                            <Button variant="outline" size="xs"
-                              onClick={() => assignmentAction(aid, 'complete', 'Marked delivered')}
-                              loading={acting === aid + 'complete'}>
-                              <CheckCircle2 /> Mark done
-                            </Button>
-                          )}
-                          {a.status === 'COMPLETED' && a.paymentStatus === 'PENDING' && a.paymentAmount > 0 && (
-                            <Button variant="outline" size="xs"
-                              onClick={() => assignmentAction(aid, 'request_payment', 'Sent to payment')}
-                              loading={acting === aid + 'request_payment'}>
-                              <Send /> Send to payment
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
+              <FilteredList rows={assignments} text={a => [a.projectId?.name, a.projectId?.projectCode, a.status, PAY_LABEL[a.paymentStatus]?.label]} date={a => a.createdAt} placeholder="Project ID or name…" dateLabel="Any day">{shown => (
+                <Table className="min-w-[640px]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Project</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead>Stage</TableHead>
+                      <TableHead>Payment</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {shown.map(a => {
+                      const aid = a.id ?? a._id
+                      const pay = PAY_LABEL[a.paymentStatus] ?? PAY_LABEL.PENDING
+                      return (
+                        <TableRow key={aid}>
+                          <TableCell>
+                            <p className="font-medium text-gray-900">{a.projectId?.name ?? '—'}</p>
+                            {a.projectId?.projectCode && <p className="font-mono text-xs text-muted-foreground">{a.projectId.projectCode}</p>}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right font-medium tabular-nums text-gray-900">
+                            {a.paymentAmount ? formatCurrency(a.paymentAmount, a.currency) : '—'}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={ASSIGN_VARIANT[a.status] ?? 'default'}>{a.status?.replace('_', ' ')}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={pay.variant}>{pay.label}</Badge>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(a.createdAt)}</TableCell>
+                          <TableCell>
+                            {['ACCEPTED', 'IN_PROGRESS'].includes(a.status) && (
+                              <Button variant="outline" size="xs"
+                                onClick={() => assignmentAction(aid, 'complete', 'Marked delivered')}
+                                loading={acting === aid + 'complete'}>
+                                <CheckCircle2 /> Mark done
+                              </Button>
+                            )}
+                            {a.status === 'COMPLETED' && a.paymentStatus === 'PENDING' && a.paymentAmount > 0 && (
+                              <Button variant="outline" size="xs"
+                                onClick={() => assignmentAction(aid, 'request_payment', 'Sent to payment')}
+                                loading={acting === aid + 'request_payment'}>
+                                <Send /> Send to payment
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              )}</FilteredList>
             )}
           </Card>
         )}
@@ -536,30 +539,7 @@ export default function FreelancerDetailPage() {
         {/* PAYMENTS */}
         {tab === 'Payments' && (
           <Card className="overflow-hidden">
-            {paidHistory.length === 0 && salaryPayouts.filter(p => p.status === 'PAID').length === 0 ? (
-              <EmptyState icon={Wallet} title="No payments yet" />
-            ) : (
-              <div className="divide-y divide-gray-100">
-                {paidHistory.map(a => (
-                  <div key={a.id ?? a._id} className="flex items-center justify-between gap-4 px-5 py-3.5">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-gray-900">{a.projectId?.name ?? 'Project'}</p>
-                      <p className="text-xs text-muted-foreground">Paid · {fmtDate(a.approvedAt ?? a.updatedAt)}</p>
-                    </div>
-                    <p className="shrink-0 text-sm font-semibold tabular-nums text-emerald-600">{formatCurrency(a.paymentAmount, a.currency)}</p>
-                  </div>
-                ))}
-                {salaryPayouts.filter(p => p.status === 'PAID').map(p => (
-                  <div key={p.id ?? p._id} className="flex items-center justify-between gap-4 px-5 py-3.5">
-                    <div>
-                      <p className="text-sm font-medium text-gray-900">Salary · {p.period}</p>
-                      <p className="text-xs text-muted-foreground">Paid · {fmtDate(p.approvedAt)}</p>
-                    </div>
-                    <p className="shrink-0 text-sm font-semibold tabular-nums text-emerald-600">{fmtMoney(p.amount, p.currency)}</p>
-                  </div>
-                ))}
-              </div>
-            )}
+            <PaymentsList payments={payments} staff />
           </Card>
         )}
 
@@ -569,33 +549,35 @@ export default function FreelancerDetailPage() {
             {timesheets.length === 0 ? (
               <EmptyState icon={Clock} title="No timesheets yet" />
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Task</TableHead>
-                    <TableHead className="text-right">Hours</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {timesheets.map((ts) => (
-                    <TableRow key={ts.id ?? ts._id}>
-                      <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(ts.date)}</TableCell>
-                      <TableCell>
-                        <p className="text-gray-900">{ts.taskId?.title ?? '—'}</p>
-                        {ts.taskId?.projectId?.name && <p className="text-xs text-muted-foreground">{ts.taskId.projectId.name}</p>}
-                      </TableCell>
-                      <TableCell className="text-right font-medium tabular-nums text-gray-900">{ts.hours}h</TableCell>
+              <FilteredList rows={timesheets} text={t => [t.taskId?.title, t.taskId?.projectId?.name]} date={t => t.date} placeholder="Task or project…" dateLabel="Any day">{shown => (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Task</TableHead>
+                      <TableHead className="text-right">Hours</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={2} className="font-semibold text-gray-900">Total</TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums text-gray-900">{totalHours.toFixed(1)}h</TableCell>
-                  </TableRow>
-                </TableFooter>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {shown.map((ts) => (
+                      <TableRow key={ts.id ?? ts._id}>
+                        <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(ts.date)}</TableCell>
+                        <TableCell>
+                          <p className="text-gray-900">{ts.taskId?.title ?? '—'}</p>
+                          {ts.taskId?.projectId?.name && <p className="text-xs text-muted-foreground">{ts.taskId.projectId.name}</p>}
+                        </TableCell>
+                        <TableCell className="text-right font-medium tabular-nums text-gray-900">{ts.hours}h</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={2} className="font-semibold text-gray-900">Total</TableCell>
+                      <TableCell className="text-right font-semibold tabular-nums text-gray-900">{hoursOf(shown).toFixed(1)}h</TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              )}</FilteredList>
             )}
           </Card>
         )}
@@ -617,29 +599,31 @@ export default function FreelancerDetailPage() {
             {salaryPayouts.length === 0 ? (
               <p className="px-5 pb-5 text-sm text-muted-foreground">No payouts yet</p>
             ) : (
-              <div className="divide-y divide-gray-100 border-t border-gray-100">
-                {salaryPayouts.map(p => (
-                  <div key={p.id ?? p._id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-                    <div>
-                      <p className="text-sm font-medium text-gray-900">{p.period}</p>
-                      <p className="text-xs text-muted-foreground">{p.status === 'PAID' ? `Paid · ${fmtDate(p.approvedAt)}` : p.status}</p>
+              <FilteredList rows={salaryPayouts} text={p => [p.period, p.status]} date={p => p.approvedAt ?? p.createdAt} placeholder="Month, e.g. 2026-12" dateLabel="Any day" className="border-t border-gray-100 px-5 py-3">{shown => (
+                <div className="divide-y divide-gray-100 border-t border-gray-100">
+                  {shown.map(p => (
+                    <div key={p.id ?? p._id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                      <div>
+                        <p className="text-sm font-medium text-gray-900">{p.period}</p>
+                        <p className="text-xs text-muted-foreground">{p.status === 'PAID' ? `Paid · ${fmtDate(p.approvedAt)}` : p.status}</p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <p className="text-sm font-semibold tabular-nums text-gray-900">{fmtMoney(p.amount, p.currency)}</p>
+                        {p.status === 'PENDING' ? (
+                          <div className="flex items-center gap-2">
+                            <Link href="/admin/accounts?tab=requests"
+                              className={buttonVariants({ variant: 'outline', size: 'xs' })}>Approve in expenses</Link>
+                            <Button variant="outline" size="xs" onClick={() => payoutAction(p, 'cancel')}
+                              className="text-red-600 hover:text-red-700">Cancel</Button>
+                          </div>
+                        ) : (
+                          <Badge status={p.status} />
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <p className="text-sm font-semibold tabular-nums text-gray-900">{fmtMoney(p.amount, p.currency)}</p>
-                      {p.status === 'PENDING' ? (
-                        <div className="flex items-center gap-2">
-                          <Link href="/admin/accounts?tab=requests"
-                            className={buttonVariants({ variant: 'outline', size: 'xs' })}>Approve in expenses</Link>
-                          <Button variant="outline" size="xs" onClick={() => payoutAction(p, 'cancel')}
-                            className="text-red-600 hover:text-red-700">Cancel</Button>
-                        </div>
-                      ) : (
-                        <Badge status={p.status} />
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}</FilteredList>
             )}
           </Card>
         )}

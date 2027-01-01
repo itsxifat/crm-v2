@@ -9,6 +9,7 @@ import Modal, { ModalFooter } from '@/components/ui/Modal'
 import { Card, CardHeader, CardTitle, CardAction, CardContent } from '@/components/ui/Card'
 import { Input, Textarea, NativeSelect, Field } from '@/components/ui/Input'
 import { formatMoney } from '@/lib/currencies'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const fmtBytes = (n) => {
   const b = Number(n) || 0
@@ -236,30 +237,32 @@ export default function ProjectFilesCard({ projectId, canUpdate }) {
         {d.enabled && activeShares.length > 0 && (
           <div className="space-y-1.5">
             <p className="text-[13px] font-medium text-gray-900">Shared links</p>
-            <div className="divide-y divide-gray-100 rounded-lg border border-gray-200/80">
-              {activeShares.map(s => (
-                <div key={s.id} className="flex items-center gap-2 px-3 py-2">
-                  {s.access === 'public' ? <Globe className="size-3.5 shrink-0 text-gray-400" /> : <Users className="size-3.5 shrink-0 text-gray-400" />}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] text-gray-800" title={s.recipients?.join(', ')}>
-                      {s.access === 'public' ? 'Anyone with the link' : (s.recipients?.length ? s.recipients.join(', ') : 'No one yet')}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {s.views} view{s.views === 1 ? '' : 's'} · {s.downloads} download{s.downloads === 1 ? '' : 's'}
-                      {s.expires_at ? ` · until ${fmtDay(s.expires_at)}` : ''}
-                    </p>
+            <FilteredList rows={activeShares} text={s => [s.access === 'public' ? 'Anyone with the link' : s.recipients, s.url]} date={s => s.expires_at} placeholder="Email or link…" dateLabel="Ends any day" className="mb-2">{shown => (
+              <div className="divide-y divide-gray-100 rounded-lg border border-gray-200/80">
+                {shown.map(s => (
+                  <div key={s.id} className="flex items-center gap-2 px-3 py-2">
+                    {s.access === 'public' ? <Globe className="size-3.5 shrink-0 text-gray-400" /> : <Users className="size-3.5 shrink-0 text-gray-400" />}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] text-gray-800" title={s.recipients?.join(', ')}>
+                        {s.access === 'public' ? 'Anyone with the link' : (s.recipients?.length ? s.recipients.join(', ') : 'No one yet')}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {s.views} view{s.views === 1 ? '' : 's'} · {s.downloads} download{s.downloads === 1 ? '' : 's'}
+                        {s.expires_at ? ` · until ${fmtDay(s.expires_at)}` : ''}
+                      </p>
+                    </div>
+                    {s.locked_by_due && <Badge variant="warning" className="shrink-0"><Lock className="size-3" /> Pay first</Badge>}
+                    <CopyButton value={s.url} />
+                    {canUpdate && (
+                      <Button variant="ghost" size="icon-xs" aria-label="Turn this link off" title="Turn off" onClick={() => revoke(s)}
+                        loading={busy === `revoke:${s.id}`} className="text-gray-400 hover:text-red-600">
+                        {busy !== `revoke:${s.id}` && <Ban />}
+                      </Button>
+                    )}
                   </div>
-                  {s.locked_by_due && <Badge variant="warning" className="shrink-0"><Lock className="size-3" /> Pay first</Badge>}
-                  <CopyButton value={s.url} />
-                  {canUpdate && (
-                    <Button variant="ghost" size="icon-xs" aria-label="Turn this link off" title="Turn off" onClick={() => revoke(s)}
-                      loading={busy === `revoke:${s.id}`} className="text-gray-400 hover:text-red-600">
-                      {busy !== `revoke:${s.id}` && <Ban />}
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}</FilteredList>
           </div>
         )}
 

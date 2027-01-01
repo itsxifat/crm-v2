@@ -21,6 +21,8 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import Pagination from '@/components/ui/Pagination'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { cn } from '@/lib/utils'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
@@ -157,6 +159,7 @@ export default function TasksPage() {
   const [priority, setPriority] = useState('')
   const [search,   setSearch]   = useState('')
   const [searchQ,  setSearchQ]  = useState('')
+  const [range,    setRange]    = useState(NO_RANGE)
   const [openTaskId, setOpenTaskId] = useState(null)
   const limit                   = 30
 
@@ -168,6 +171,7 @@ export default function TasksPage() {
   const load = useCallback(async () => {
     setLoading(true)
     const params = new URLSearchParams({ page, limit })
+    addRange(params, range)
     if (statusTab) params.set('status', statusTab)
     if (priority)  params.set('priority', priority)
     if (searchQ)   params.set('search', searchQ)
@@ -176,7 +180,7 @@ export default function TasksPage() {
     setTasks(json.data ?? [])
     setTotal(json.meta?.total ?? 0)
     setLoading(false)
-  }, [page, statusTab, priority, searchQ])
+  }, [page, statusTab, priority, searchQ, range])
 
   useEffect(() => { load() }, [load])
 
@@ -218,6 +222,7 @@ export default function TasksPage() {
             className={cn(inputClass, 'pl-9')}
           />
         </div>
+        <DateRange value={range} onChange={r => { setRange(r); setPage(1) }} label="Due any day" />
         <Select value={priority} onChange={v => { setPriority(v ?? ''); setPage(1) }}
           options={[
             { value: 'LOW',    label: 'Low' },
@@ -256,8 +261,8 @@ export default function TasksPage() {
                 <TableCell colSpan={7} className="p-0">
                   <EmptyState
                     icon={CheckCircle2}
-                    title={searchQ || statusTab || priority ? 'No results' : 'No tasks yet'}
-                    description={searchQ || statusTab || priority ? 'Try adjusting your filters.' : undefined}
+                    title={searchQ || statusTab || priority || range.from || range.to ? 'No results' : 'No tasks yet'}
+                    description={searchQ || statusTab || priority || range.from || range.to ? 'Try adjusting your filters.' : undefined}
                   />
                 </TableCell>
               </TableRow>

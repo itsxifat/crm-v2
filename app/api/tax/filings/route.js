@@ -7,6 +7,8 @@ import { TaxFiling } from '@/models'
 import { requireAnyPerm } from '@/app/api/tax/registers/_lib/auth'
 import { TAX_FILING_KINDS } from '@/lib/tax/catalog'
 import { filingView } from '@/app/api/tax/vat-return/_lib/server'
+import { rangeFromParams } from '@/lib/dateRange'
+import { codeContains } from '@/lib/codes'
 
 const STATUSES = ['DRAFT', 'FILED', 'AMENDED']
 
@@ -39,6 +41,15 @@ export async function GET(request) {
     if (kind) filter.kind = kind
     if (statuses.length) filter.status = { $in: statuses }
     if (fiscalYear) filter.fiscalYear = fiscalYear
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) filter.filedAt = range
+    const search = (searchParams.get('search') ?? '').trim().slice(0, 100)
+    if (search) {
+      const rx = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }
+      const code = codeContains(search)
+      filter.$or = [{ periodKey: rx }, { acknowledgementNo: rx }, { notes: rx }, ...(code ? [{ acknowledgementNo: code }] : [])]
+    }
 
     await connectDB()
     const [rows, total] = await Promise.all([

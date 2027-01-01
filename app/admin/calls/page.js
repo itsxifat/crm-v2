@@ -6,9 +6,9 @@ import Tabs from '@/components/ui/Tabs'
 import { Card } from '@/components/ui/Card'
 import SearchInput from '@/components/ui/SearchInput'
 import FilterSelect from '@/components/ui/FilterSelect'
-import { inputClass } from '@/components/ui/Input'
-import { cn } from '@/lib/utils'
 import CallLogList from '@/components/telephony/CallLogList'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE } from '@/lib/dateRange'
 
 const DIRECTIONS = [
   { value: 'inbound', label: 'Incoming' },
@@ -30,9 +30,8 @@ export default function CallsPage() {
   const [q, setQ] = useState('')
   const [direction, setDirection] = useState('')
   const [status, setStatus] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
-  const filters = { q, direction, status, from, to }
+  const [range, setRange] = useState(NO_RANGE)
+  const filters = { q, direction, status, from: range.from, to: range.to }
   const filtered = Object.values(filters).some(Boolean)
 
   return (
@@ -48,13 +47,9 @@ export default function CallsPage() {
         <SearchInput value={q} onChange={setQ} placeholder="Number, name or note…" className="w-full sm:w-72" />
         <FilterSelect value={direction} onChange={setDirection} options={DIRECTIONS} placeholder="All directions" className="w-full sm:w-44" />
         <FilterSelect value={status} onChange={setStatus} options={OUTCOMES} placeholder="Any outcome" className="w-full sm:w-56" />
-        <div className="flex items-center gap-1.5">
-          <input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label="From" className={cn(inputClass, 'h-9 w-auto')} />
-          <span className="text-sm text-muted-foreground">to</span>
-          <input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label="To" className={cn(inputClass, 'h-9 w-auto')} />
-        </div>
+        <DateRange value={range} onChange={setRange} label="Any day" />
         {filtered && (
-          <button type="button" onClick={() => { setQ(''); setDirection(''); setStatus(''); setFrom(''); setTo('') }}
+          <button type="button" onClick={() => { setQ(''); setDirection(''); setStatus(''); setRange(NO_RANGE) }}
             className="rounded-md px-2 py-1.5 text-[13px] text-muted-foreground hover:bg-gray-100 hover:text-gray-900">
             Clear
           </button>

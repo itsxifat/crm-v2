@@ -17,6 +17,7 @@ import { sendStaffAccountWhatsApp } from '@/lib/whatsapp'
 import { logActivity } from '@/lib/logActivity'
 import { maskList, EMPLOYEE_PII } from '@/lib/pii'
 import { applyDueRevisions } from '@/lib/hr/salaryRevisions'
+import { rangeFromParams } from '@/lib/dateRange'
 
 const createEmployeeSchema = z.object({
   name:                 z.string().min(1, 'Name is required'),
@@ -86,7 +87,11 @@ export async function GET(request) {
 
     if (search) {
       const matchingUsers = await User.find({
-        $or: [{ name: ciContains(search) }, { email: ciContains(search) }, { phone: ciContains(search) }],
+        // Contacts only for people who see them unmasked: a hit would confirm a hidden one.
+        $or: [
+          { name: ciContains(search) },
+          ...(canDo(session, 'pii.contact.view') ? [{ email: ciContains(search) }, { phone: ciContains(search) }] : []),
+        ],
       }).select('_id').lean()
       const userIds = matchingUsers.map(u => u._id)
       // Employee IDs match with separators ignored (EN-DEV2610001 = ENDEV2610001).
@@ -96,6 +101,11 @@ export async function GET(request) {
         ...(code ? [{ employeeId: code }] : []),
       ]
     }
+
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    // Joined: the hire date, or the day they were added when it was never filled in.
+    if (range) filter.$and = [{ $or: [{ hireDate: range }, { hireDate: null, createdAt: range }] }]
 
     // department is plaintext — accept a code (DEV) or full name (Development)
     if (department) {

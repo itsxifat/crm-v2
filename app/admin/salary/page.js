@@ -28,6 +28,8 @@ import { currencyOptions, BASE_CURRENCY } from '@/lib/currencies'
 import { amountToWords } from '@/lib/numberToWords'
 import { cn, formatCurrency } from '@/lib/utils'
 import { dhakaDayKey } from '@/lib/dhakaTime'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 // ─── Period helpers ────────────────────────────────────────────────────────────
 
@@ -332,6 +334,7 @@ export default function SalaryPage() {
   const [venture,    setVenture]    = useState('')
   const [status,     setStatus]     = useState('')
   const [page,       setPage]       = useState(1)
+  const [range,      setRange]      = useState(NO_RANGE)
   const limit = 20
 
   const [departments, setDepartments] = useState([])
@@ -356,6 +359,7 @@ export default function SalaryPage() {
     if (department) p.set('department', department)
     if (venture)    p.set('venture', venture)
     if (status)     p.set('status', status)
+    addRange(p, range)
     fetch(`/api/salary?${p.toString()}`)
       .then(async r => {
         const j = await r.json().catch(() => ({}))
@@ -370,11 +374,11 @@ export default function SalaryPage() {
       })
       .catch(err => { if (seq === loadSeq.current) toast.error(err.message || 'Failed to load salary data') })
       .finally(() => { if (seq === loadSeq.current) setLoading(false) })
-  }, [period, search, department, venture, status, page])
+  }, [period, search, department, venture, status, page, range])
 
   // Reset to page 1 when a filter changes. Skip the fetch for the stale
   // (old page) combination in that same render; the page-1 fetch follows.
-  const filterKey = [period, search, department, venture, status].join('|')
+  const filterKey = [period, search, department, venture, status, range.from, range.to].join('|')
   const lastFilterKey = useRef(filterKey)
   useEffect(() => {
     if (lastFilterKey.current !== filterKey) {
@@ -506,15 +510,16 @@ export default function SalaryPage() {
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2">
         <SearchInput value={search} onChange={setSearch} placeholder="Search…" className="w-full sm:w-64" />
-        <FilterSelect value={department} onChange={v => setDepartment(v ?? '')}
+        <DateRange value={range} onChange={setRange} label="Paid any day" />
+        <FilterSelect value={department} onChange={v => setDepartment(v ?? '')} className="w-full sm:w-44"
           options={departments.map(d => ({ value: d.shortCode, label: d.name }))} placeholder="All departments" />
-        <FilterSelect value={venture} onChange={v => setVenture(v ?? '')}
+        <FilterSelect value={venture} onChange={v => setVenture(v ?? '')} className="w-full sm:w-44"
           options={ventureOptions} placeholder="All ventures" />
-        <FilterSelect value={status} onChange={v => setStatus(v ?? '')}
+        <FilterSelect value={status} onChange={v => setStatus(v ?? '')} className="w-full sm:w-44"
           options={Object.entries(STATUS_META).map(([value, m]) => ({ value, label: m.label }))}
           placeholder="All statuses" />
-        {(search || department || venture || status) && (
-          <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setDepartment(''); setVenture(''); setStatus('') }}>
+        {(search || department || venture || status || range.from || range.to) && (
+          <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setDepartment(''); setVenture(''); setStatus(''); setRange(NO_RANGE) }}>
             <X /> Reset
           </Button>
         )}

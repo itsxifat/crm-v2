@@ -17,6 +17,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { usePermission } from '@/components/auth/Can'
 import { Input, NativeSelect, Label } from '@/components/ui/Input'
 import { PRODUCTS } from '@/lib/products/catalog'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' }) : '—'
 const humanize = (s) => { const t = String(s ?? '').replace(/_/g, ' ').toLowerCase(); return t ? t[0].toUpperCase() + t.slice(1) : '—' }
@@ -199,33 +200,35 @@ export default function ProductUserPage() {
           {data.invoices.length === 0 ? (
             <CardContent><p className="text-sm text-muted-foreground">No bills yet.</p></CardContent>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Bill</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead>Paid on</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.invoices.map(inv => {
-                  const st = BILL_STATUS[inv.status] ?? { label: humanize(inv.status), variant: 'default' }
-                  return (
-                    <TableRow key={inv.id}>
-                      <TableCell>
-                        <Link href={`/admin/invoices/${inv.id}`} className="font-mono text-[13px] font-medium text-gray-900 underline-offset-4 hover:underline">{inv.invoiceNumber}</Link>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{fmtDate(inv.issueDate)}</TableCell>
-                      <TableCell><Badge variant={st.variant} dot>{st.label}</Badge></TableCell>
-                      <TableCell className="text-right tabular-nums font-medium text-gray-900"><TkAmt value={inv.total} decimals={2} /></TableCell>
-                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{inv.status === 'PAID' ? fmtDate(inv.paidAt) : '—'}</TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
+            <FilteredList rows={data.invoices} text={i => [i.invoiceNumber, humanize(i.status), i.total]} date={i => i.issueDate} placeholder="Bill number…" dateLabel="Issued any day">{shown => (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Bill</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                    <TableHead>Paid on</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {shown.map(inv => {
+                    const st = BILL_STATUS[inv.status] ?? { label: humanize(inv.status), variant: 'default' }
+                    return (
+                      <TableRow key={inv.id}>
+                        <TableCell>
+                          <Link href={`/admin/invoices/${inv.id}`} className="font-mono text-[13px] font-medium text-gray-900 underline-offset-4 hover:underline">{inv.invoiceNumber}</Link>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{fmtDate(inv.issueDate)}</TableCell>
+                        <TableCell><Badge variant={st.variant} dot>{st.label}</Badge></TableCell>
+                        <TableCell className="text-right tabular-nums font-medium text-gray-900"><TkAmt value={inv.total} decimals={2} /></TableCell>
+                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{inv.status === 'PAID' ? fmtDate(inv.paidAt) : '—'}</TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            )}</FilteredList>
           )}
         </Card>
       </div>
@@ -235,32 +238,34 @@ export default function ProductUserPage() {
         {data.payments.length === 0 ? (
           <CardContent><p className="text-sm text-muted-foreground">No payments yet.</p></CardContent>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Bill</TableHead>
-                <TableHead>Method</TableHead>
-                <TableHead>Ledger</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.payments.map(p => (
-                <TableRow key={p.id}>
-                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{fmtDate(p.paymentDate)}</TableCell>
-                  <TableCell>
-                    {p.invoice ? <Link href={`/admin/invoices/${p.invoice.id}`} className="font-mono text-[13px] text-gray-900 underline-offset-4 hover:underline">{p.invoice.invoiceNumber}</Link> : '—'}
-                  </TableCell>
-                  <TableCell className="text-[13px]">{humanize(p.method)}{p.channel ? <span className="block text-xs text-muted-foreground">{humanize(p.channel)}</span> : null}</TableCell>
-                  <TableCell className="font-mono text-xs text-muted-foreground">{p.txnId ?? '—'}</TableCell>
-                  <TableCell><Badge variant={p.status === 'CONFIRMED' ? 'success' : p.status === 'PENDING_CONFIRMATION' ? 'warning' : 'default'}>{humanize(p.status)}</Badge></TableCell>
-                  <TableCell className="text-right tabular-nums font-medium text-gray-900"><TkAmt value={p.amount} decimals={2} /></TableCell>
+          <FilteredList rows={data.payments} text={p => [p.invoice?.invoiceNumber, humanize(p.method), p.channel, p.txnId, humanize(p.status), p.amount]} date={p => p.paymentDate} placeholder="Bill, method or ledger no.…" dateLabel="Paid any day">{shown => (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Bill</TableHead>
+                  <TableHead>Method</TableHead>
+                  <TableHead>Ledger</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {shown.map(p => (
+                  <TableRow key={p.id}>
+                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{fmtDate(p.paymentDate)}</TableCell>
+                    <TableCell>
+                      {p.invoice ? <Link href={`/admin/invoices/${p.invoice.id}`} className="font-mono text-[13px] text-gray-900 underline-offset-4 hover:underline">{p.invoice.invoiceNumber}</Link> : '—'}
+                    </TableCell>
+                    <TableCell className="text-[13px]">{humanize(p.method)}{p.channel ? <span className="block text-xs text-muted-foreground">{humanize(p.channel)}</span> : null}</TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">{p.txnId ?? '—'}</TableCell>
+                    <TableCell><Badge variant={p.status === 'CONFIRMED' ? 'success' : p.status === 'PENDING_CONFIRMATION' ? 'warning' : 'default'}>{humanize(p.status)}</Badge></TableCell>
+                    <TableCell className="text-right tabular-nums font-medium text-gray-900"><TkAmt value={p.amount} decimals={2} /></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}</FilteredList>
         )}
       </Card>
     </div>

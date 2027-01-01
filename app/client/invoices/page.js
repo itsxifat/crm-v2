@@ -19,6 +19,8 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { buttonVariants } from '@/components/ui/Button'
 import { cn } from '@/lib/utils'
 import { codeIncludes } from '@/lib/searchMatch'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const STATUS_OPTIONS = [
   { value: 'ALL',            label: 'All' },
@@ -65,6 +67,7 @@ export default function ClientInvoicesPage() {
   const [status,   setStatus]   = useState('ALL')
   const [search,   setSearch]   = useState('')
   const [debounced, setDebounced] = useState('')
+  const [range,    setRange]    = useState(NO_RANGE)
   const [page,     setPage]     = useState(1)
   const [total,    setTotal]    = useState(0)
   const [pages,    setPages]    = useState(1)
@@ -76,7 +79,7 @@ export default function ClientInvoicesPage() {
     setError(null)
     try {
       if (view === 'project') {
-        const p = new URLSearchParams({ groupBy: 'project' })
+        const p = addRange(new URLSearchParams({ groupBy: 'project' }), range)
         if (status !== 'ALL') p.set('status', status)
         const [gRes, sRes] = await Promise.all([
           fetch(`/api/client/invoices?${p}`),
@@ -87,7 +90,7 @@ export default function ClientInvoicesPage() {
         setGroups(gJson.projects ?? [])
         if (sRes.ok) setSummary((await sRes.json()).summary ?? null)
       } else {
-        const p = new URLSearchParams({ page: String(page), limit: String(limit) })
+        const p = addRange(new URLSearchParams({ page: String(page), limit: String(limit) }), range)
         if (status !== 'ALL') p.set('status', status)
         // The list is paginated, so search runs on the server across all pages.
         if (debounced) p.set('search', debounced)
@@ -104,7 +107,7 @@ export default function ClientInvoicesPage() {
     } finally {
       setLoading(false)
     }
-  }, [view, status, page, debounced])
+  }, [view, status, page, debounced, range])
 
   useEffect(() => { load() }, [load])
 
@@ -169,6 +172,7 @@ export default function ClientInvoicesPage() {
           placeholder="Search…"
           className="w-full sm:w-64"
         />
+        <DateRange value={range} onChange={r => { setRange(r); setPage(1) }} label="Issued any day" />
         <Tabs
           value={status}
           onChange={(v) => { setStatus(v); setPage(1) }}
@@ -191,7 +195,7 @@ export default function ClientInvoicesPage() {
           ) : error ? (
             <div className="p-12 text-center text-sm text-red-600">{error}</div>
           ) : filteredGroups.length === 0 ? (
-            <EmptyState icon={FolderTree} title="No invoiced projects yet" />
+            <EmptyState icon={FolderTree} title={status !== 'ALL' || q || range.from || range.to ? 'No results' : 'No invoiced projects yet'} />
           ) : (
             <div className="divide-y divide-gray-100">
               {filteredGroups.map(g => {
@@ -302,7 +306,7 @@ export default function ClientInvoicesPage() {
           ) : error ? (
             <div className="p-12 text-center text-sm text-red-600">{error}</div>
           ) : filtered.length === 0 ? (
-            <EmptyState icon={FileText} title={status !== 'ALL' || debounced ? 'No results' : 'No invoices yet'} />
+            <EmptyState icon={FileText} title={status !== 'ALL' || debounced || range.from || range.to ? 'No results' : 'No invoices yet'} />
           ) : (
             <Table className="min-w-[760px]">
               <TableHeader>

@@ -28,6 +28,8 @@ import LabelPrintModal from './_components/LabelPrintModal'
 import {
   tk, holderName, apiJson, useAssetOptions, openPrint, labelsUrl,
 } from './_components/shared'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const VIEW_OPTIONS = [
   { value: 'ACTIVE', label: 'Active' },
@@ -93,6 +95,7 @@ function AssetsPage() {
   const [capitalized, setCapitalized] = useState(initial.capitalized)
   const [employeeId, setEmployeeId] = useState(initial.employeeId)
   const [ack, setAck] = useState(initial.ack)
+  const [range, setRange] = useState(NO_RANGE)
   const [sort, setSort] = useState(initial.sort)
   const [page, setPage] = useState(1)
 
@@ -133,8 +136,8 @@ function AssetsPage() {
     else if (warranty) p.set('warrantyExpiringDays', warranty)
     if (capitalized) p.set('isCapitalized', capitalized)
     if (sort) p.set('sort', sort)
-    return p
-  }, [search, view, categoryId, locationId, condition, employeeId, ack, warranty, capitalized, sort])
+    return addRange(p, range)
+  }, [search, view, categoryId, locationId, condition, employeeId, ack, warranty, capitalized, sort, range])
 
   const filterKey = params.toString()
   useEffect(() => { setPage(1) }, [filterKey])
@@ -163,10 +166,10 @@ function AssetsPage() {
 
   useEffect(() => { load() }, [load])
 
-  const filtersActive = Boolean(search || (view && view !== 'ACTIVE') || categoryId || locationId || condition || warranty || capitalized || employeeId || ack)
+  const filtersActive = Boolean(search || (view && view !== 'ACTIVE') || categoryId || locationId || condition || warranty || capitalized || employeeId || ack || range.from || range.to)
   const resetFilters = () => {
     setSearch(''); setView('ACTIVE'); setCategoryId(''); setLocationId(''); setCondition(''); setWarranty(''); setCapitalized('')
-    setEmployeeId(''); setAck('')
+    setEmployeeId(''); setAck(''); setRange(NO_RANGE)
     if (spKey) router.replace('/admin/inventory/assets')
   }
   // A status list from a link (e.g. "IN_REPAIR,DAMAGED") is not one of the fixed options — show it as its own option.
@@ -349,6 +352,7 @@ function AssetsPage() {
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2">
         <SearchInput value={search} onChange={setSearch} placeholder="Search assets…" className="w-full sm:w-64" />
+        <DateRange value={range} onChange={setRange} label="Bought any day" />
         <FilterSelect value={view} onChange={v => setView(v || 'ACTIVE')} options={viewOptions} placeholder="Active" className="w-full sm:w-44" />
         <FilterSelect value={categoryId} onChange={v => setCategoryId(v || '')} options={categories.map(c => ({ value: c.id, label: c.name }))} placeholder="All categories" className="w-full sm:w-44" />
         <FilterSelect value={locationId} onChange={v => setLocationId(v || '')} options={locations.map(l => ({ value: l.id, label: l.name }))} placeholder="All locations" className="w-full sm:w-40" />

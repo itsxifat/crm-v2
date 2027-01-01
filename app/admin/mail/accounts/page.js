@@ -15,15 +15,17 @@ import AccountsTable from '@/components/mail/admin/AccountsTable'
 import AccountFormModal from '@/components/mail/admin/AccountFormModal'
 import ConfirmDialog from '@/components/mail/admin/ConfirmDialog'
 import { mailApi } from '@/components/mail/admin/api'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, inRange } from '@/lib/dateRange'
 
 const POLL_MS = 15_000
-const SEARCH_MIN = 6 // show the search box once the list gets long
 
 export default function MailAccountsPage() {
   const [accounts, setAccounts] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
   const [form, setForm] = useState({ open: false, account: null })
   const [toDelete, setToDelete] = useState({ open: false, account: null })
   const [syncingIds, setSyncingIds] = useState(() => new Set())
@@ -128,12 +130,11 @@ export default function MailAccountsPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return accounts
-    return accounts.filter(a =>
+    return accounts.filter(a => inRange(a.createdAt, range) && (!q ||
       [a.name, a.email, a.fromName, MAIL_PROVIDERS[a.provider]?.label, ...(a.assignedUsers ?? []).map(u => u.name)]
-        .some(v => v && String(v).toLowerCase().includes(q))
+        .some(v => v && String(v).toLowerCase().includes(q)))
     )
-  }, [accounts, search])
+  }, [accounts, search, range])
 
   const openCreate = () => setForm({ open: true, account: null })
   const isEmpty = !loading && !error && accounts.length === 0
@@ -169,9 +170,10 @@ export default function MailAccountsPage() {
 
       {!error && accounts.length > 0 && (
         <div className="space-y-3">
-          {accounts.length >= SEARCH_MIN && (
+          <div className="flex flex-wrap items-center gap-2">
             <SearchInput value={search} onChange={setSearch} debounceMs={0} placeholder="Search accounts" className="w-full sm:w-72" />
-          )}
+            <DateRange value={range} onChange={setRange} label="Added any day" />
+          </div>
           {filtered.length > 0 ? (
             <AccountsTable
               accounts={filtered}
@@ -187,7 +189,7 @@ export default function MailAccountsPage() {
               <EmptyState
                 icon={Search}
                 title="No results"
-                action={<Button variant="outline" size="sm" onClick={() => setSearch('')}>Clear search</Button>}
+                action={<Button variant="outline" size="sm" onClick={() => { setSearch(''); setRange(NO_RANGE) }}>Clear filters</Button>}
               />
             </Card>
           )}

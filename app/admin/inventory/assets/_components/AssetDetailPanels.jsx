@@ -21,6 +21,8 @@ import { periodLabelOf as rawPeriodLabel } from '@/lib/inventory/depreciationMat
 /** 'Oct 2026' for '2026-10' (falls back to the raw value instead of throwing). */
 const periodLabelOf = (p) => { try { return rawPeriodLabel(p) } catch { return p ?? '' } }
 import { Section, InfoRow, tk, fmtDay, fmtDateTime, apiJson } from './shared'
+import ListFilters, { FilteredList, rowMatches } from '@/components/ui/ListFilters'
+import { NO_RANGE, inRange } from '@/lib/dateRange'
 
 const statusLabel = (s) => STATUS_META[s]?.label ?? s
 const condLabel = (c) => CONDITION_META[c]?.label ?? c
@@ -155,13 +157,15 @@ export function AssetTimeline({ events = [], assetId }) {
   const [filter, setFilter] = useState('all')
   const [showDep, setShowDep] = useState(false)
   const [limit, setLimit] = useState(30)
+  const [search, setSearch] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
   const depCount = events.filter(e => e.type === 'DEPRECIATION').length
 
   const shown = useMemo(() => events.filter(e => {
     if (filter !== 'all' && !GROUPS[filter]?.includes(e.type)) return false
     if (e.type === 'DEPRECIATION' && !showDep && filter !== 'money') return false
-    return true
-  }), [events, filter, showDep])
+    return inRange(e.date, range) && rowMatches([EVENT_META[e.type]?.label, eventSummary(e), e.notes, e.createdByName], search)
+  }), [events, filter, showDep, range, search])
 
   return (
     <Section title="History"
@@ -173,6 +177,7 @@ export function AssetTimeline({ events = [], assetId }) {
       )}>
       <Tabs size="sm" className="mb-4" value={filter} onChange={setFilter}
         tabs={FILTERS.map(fl => ({ value: fl.key, label: fl.label }))} />
+      <ListFilters search={search} onSearch={setSearch} range={range} onRange={setRange} placeholder="What happened or who…" dateLabel="Any day" className="mb-4" />
       {shown.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">No events</p>
       ) : (
@@ -402,35 +407,37 @@ export function FinancialsPanel({ asset, book, tax, ledger, taxEntries, initialT
             {!ledger.length ? (
               <p className="text-sm text-muted-foreground">No ledger entries yet</p>
             ) : (
-              <div className="overflow-x-auto -mx-4 sm:mx-0">
-                <table className="w-full text-sm min-w-[560px]">
-                  <thead>
-                    <tr className="border-b border-gray-100 text-xs text-muted-foreground">
-                      <th className="text-left font-medium py-2 px-4 sm:px-2">Date</th>
-                      <th className="text-left font-medium py-2 px-2">Entry</th>
-                      <th className="text-left font-medium py-2 px-2">Kind</th>
-                      <th className="text-right font-medium py-2 px-2">Amount</th>
-                      <th className="text-left font-medium py-2 px-4 sm:px-2">Account</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {ledger.map(t => (
-                      <tr key={t.id}>
-                        <td className="py-1.5 px-4 sm:px-2 whitespace-nowrap">{fmtDay(t.date)}</td>
-                        <td className="py-1.5 px-2">
-                          <p className="text-gray-900">{t.category}</p>
-                          <p className="text-xs text-gray-400 font-mono">{t.txnId}</p>
-                        </td>
-                        <td className="py-1.5 px-2"><InventoryBadge label={KIND_LABELS[t.kind] ?? t.kind ?? 'Operating'} color={t.kind === 'NON_CASH' ? 'purple' : t.kind === 'ASSET_SALE' ? 'teal' : 'gray'} dot={false} className="py-0.5" /></td>
-                        <td className={cn('py-1.5 px-2 text-right tabular-nums', t.type === 'INCOME' ? 'text-emerald-700' : 'text-gray-900')}>
-                          {t.type === 'INCOME' ? '+' : '−'} {tk(t.amountBDT ?? t.amount)}
-                        </td>
-                        <td className="py-1.5 px-4 sm:px-2 text-xs text-gray-500">{t.accountId?.name ?? 'Non-cash'}</td>
+              <FilteredList rows={ledger} text={t => [t.category, t.txnId, KIND_LABELS[t.kind], t.accountId?.name]} date={t => t.date} placeholder="Entry or number…" dateLabel="Any day" className="mb-3">{shown => (
+                <div className="overflow-x-auto -mx-4 sm:mx-0">
+                  <table className="w-full text-sm min-w-[560px]">
+                    <thead>
+                      <tr className="border-b border-gray-100 text-xs text-muted-foreground">
+                        <th className="text-left font-medium py-2 px-4 sm:px-2">Date</th>
+                        <th className="text-left font-medium py-2 px-2">Entry</th>
+                        <th className="text-left font-medium py-2 px-2">Kind</th>
+                        <th className="text-right font-medium py-2 px-2">Amount</th>
+                        <th className="text-left font-medium py-2 px-4 sm:px-2">Account</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {shown.map(t => (
+                        <tr key={t.id}>
+                          <td className="py-1.5 px-4 sm:px-2 whitespace-nowrap">{fmtDay(t.date)}</td>
+                          <td className="py-1.5 px-2">
+                            <p className="text-gray-900">{t.category}</p>
+                            <p className="text-xs text-gray-400 font-mono">{t.txnId}</p>
+                          </td>
+                          <td className="py-1.5 px-2"><InventoryBadge label={KIND_LABELS[t.kind] ?? t.kind ?? 'Operating'} color={t.kind === 'NON_CASH' ? 'purple' : t.kind === 'ASSET_SALE' ? 'teal' : 'gray'} dot={false} className="py-0.5" /></td>
+                          <td className={cn('py-1.5 px-2 text-right tabular-nums', t.type === 'INCOME' ? 'text-emerald-700' : 'text-gray-900')}>
+                            {t.type === 'INCOME' ? '+' : '−'} {tk(t.amountBDT ?? t.amount)}
+                          </td>
+                          <td className="py-1.5 px-4 sm:px-2 text-xs text-gray-500">{t.accountId?.name ?? 'Non-cash'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}</FilteredList>
             )}
             {(taxEntries ?? []).length > 0 && (
               <div className="mt-4">
@@ -456,59 +463,61 @@ export function DamagePanel({ cases = [], canResolve, canAssess, onResolve, onAs
   if (!cases.length) return null
   return (
     <Section title="Damage & recovery" description="Labour Act 2006 s.125/127 register">
-      <div className="space-y-3">
-        {cases.map(c => {
-          const st = RECOVERY_STATUS_META[c.recovery?.status]
-          const awaiting = c.reportedByEmployee && !c.assessed
-          return (
-            <div key={c.eventId} className="rounded-lg border border-gray-200/80 p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-gray-900">
-                    {awaiting ? 'Problem reported by employee' : (DAMAGE_CAUSE_LABELS[c.cause] ?? 'Damage')}
-                    <span className="ml-2 text-xs font-normal text-gray-400">{fmtDay(c.date)}</span>
-                  </p>
-                  {c.description && <p className="mt-0.5 break-words text-sm text-gray-600">{c.description}</p>}
-                </div>
-                {awaiting
-                  ? <InventoryBadge label="Awaiting assessment" color="orange" />
-                  : st && <InventoryBadge label={st.label} color={st.color} />}
-              </div>
-              {!awaiting && (
-                <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-                  <div><p className="text-muted-foreground">Assessed loss</p><p className="font-medium text-gray-900">{tk(c.assessedLoss)}</p></div>
-                  <div><p className="text-muted-foreground">Responsible</p><p className="font-medium text-gray-900">{c.responsibleEmployeeName ?? '—'}{c.liabilityPct != null && c.responsibleEmployeeName ? ` (${c.liabilityPct}%)` : ''}</p></div>
-                  <div><p className="text-muted-foreground">Recovery</p><p className="font-medium text-gray-900">{RECOVERY_METHOD_LABELS[c.recovery?.method] ?? '—'}{Number(c.recovery?.amount) > 0 ? ` · ${tk(c.recovery.amount)}` : ''}</p></div>
-                  <div>
-                    <p className="text-muted-foreground">Recovered</p>
-                    <p className="font-medium text-gray-900">{c.recovery?.recoveredAmount != null ? `${tk(c.recovery.recoveredAmount)} · ${fmtDay(c.recovery.recoveredAt)}` : '—'}</p>
-                    {c.recovery?.status === 'PENDING' && Number(c.recovery?.recoveredAmount) > 0 && Number(c.recovery?.outstanding) > 0 && (
-                      <p className="text-amber-700">Balance {tk(c.recovery.outstanding)}</p>
-                    )}
-                    {c.recovery?.status === 'WAIVED' && Number(c.recovery?.waivedAmount) > 0 && (
-                      <p className="text-gray-500">Waived {tk(c.recovery.waivedAmount)}</p>
-                    )}
+      <FilteredList rows={cases} text={c => [DAMAGE_CAUSE_LABELS[c.cause], c.description]} date={c => c.date} placeholder="Cause or description…" dateLabel="Any day" className="mb-3">{shown => (
+        <div className="space-y-3">
+          {shown.map(c => {
+            const st = RECOVERY_STATUS_META[c.recovery?.status]
+            const awaiting = c.reportedByEmployee && !c.assessed
+            return (
+              <div key={c.eventId} className="rounded-lg border border-gray-200/80 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-gray-900">
+                      {awaiting ? 'Problem reported by employee' : (DAMAGE_CAUSE_LABELS[c.cause] ?? 'Damage')}
+                      <span className="ml-2 text-xs font-normal text-gray-400">{fmtDay(c.date)}</span>
+                    </p>
+                    {c.description && <p className="mt-0.5 break-words text-sm text-gray-600">{c.description}</p>}
                   </div>
+                  {awaiting
+                    ? <InventoryBadge label="Awaiting assessment" color="orange" />
+                    : st && <InventoryBadge label={st.label} color={st.color} />}
                 </div>
-              )}
-              {c.enquiryNote && <p className="mt-2 text-xs text-muted-foreground"><span className="font-medium text-gray-700">Enquiry:</span> {c.enquiryNote}</p>}
-              {c.recovery?.note && <p className="mt-1 text-xs text-muted-foreground"><span className="font-medium text-gray-700">Note:</span> {c.recovery.note}</p>}
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                {c.attachments.map((u, k) => (
-                  <a key={`${u}-${k}`} href={safeLinkUrl(u) ?? undefined} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 underline-offset-4 hover:text-gray-900 hover:underline">
-                    <Paperclip className="size-3" /> {u.split('/').pop().slice(0, 18)}
-                  </a>
-                ))}
-                <span className="flex-1" />
-                {awaiting && canAssess && <Button variant="outline" size="xs" onClick={() => onAssess(c)}>Assess damage</Button>}
-                {c.recovery?.status === 'PENDING' && canResolve && (
-                  <Button variant="outline" size="xs" onClick={() => onResolve(c)}>Record recovery / waive</Button>
+                {!awaiting && (
+                  <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                    <div><p className="text-muted-foreground">Assessed loss</p><p className="font-medium text-gray-900">{tk(c.assessedLoss)}</p></div>
+                    <div><p className="text-muted-foreground">Responsible</p><p className="font-medium text-gray-900">{c.responsibleEmployeeName ?? '—'}{c.liabilityPct != null && c.responsibleEmployeeName ? ` (${c.liabilityPct}%)` : ''}</p></div>
+                    <div><p className="text-muted-foreground">Recovery</p><p className="font-medium text-gray-900">{RECOVERY_METHOD_LABELS[c.recovery?.method] ?? '—'}{Number(c.recovery?.amount) > 0 ? ` · ${tk(c.recovery.amount)}` : ''}</p></div>
+                    <div>
+                      <p className="text-muted-foreground">Recovered</p>
+                      <p className="font-medium text-gray-900">{c.recovery?.recoveredAmount != null ? `${tk(c.recovery.recoveredAmount)} · ${fmtDay(c.recovery.recoveredAt)}` : '—'}</p>
+                      {c.recovery?.status === 'PENDING' && Number(c.recovery?.recoveredAmount) > 0 && Number(c.recovery?.outstanding) > 0 && (
+                        <p className="text-amber-700">Balance {tk(c.recovery.outstanding)}</p>
+                      )}
+                      {c.recovery?.status === 'WAIVED' && Number(c.recovery?.waivedAmount) > 0 && (
+                        <p className="text-gray-500">Waived {tk(c.recovery.waivedAmount)}</p>
+                      )}
+                    </div>
+                  </div>
                 )}
+                {c.enquiryNote && <p className="mt-2 text-xs text-muted-foreground"><span className="font-medium text-gray-700">Enquiry:</span> {c.enquiryNote}</p>}
+                {c.recovery?.note && <p className="mt-1 text-xs text-muted-foreground"><span className="font-medium text-gray-700">Note:</span> {c.recovery.note}</p>}
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {c.attachments.map((u, k) => (
+                    <a key={`${u}-${k}`} href={safeLinkUrl(u) ?? undefined} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 underline-offset-4 hover:text-gray-900 hover:underline">
+                      <Paperclip className="size-3" /> {u.split('/').pop().slice(0, 18)}
+                    </a>
+                  ))}
+                  <span className="flex-1" />
+                  {awaiting && canAssess && <Button variant="outline" size="xs" onClick={() => onAssess(c)}>Assess damage</Button>}
+                  {c.recovery?.status === 'PENDING' && canResolve && (
+                    <Button variant="outline" size="xs" onClick={() => onResolve(c)}>Record recovery / waive</Button>
+                  )}
+                </div>
               </div>
-            </div>
-          )
-        })}
-      </div>
+            )
+          })}
+        </div>
+      )}</FilteredList>
     </Section>
   )
 }

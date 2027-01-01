@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { ciEquals, ciContains } from '@/lib/searchMatch'
 import { canDo } from '@/lib/rbac'
 import { maskList, USER_PII } from '@/lib/pii'
+import { rangeFromParams } from '@/lib/dateRange'
 
 const createUserSchema = z.object({
   email:    z.string().email(),
@@ -53,6 +54,10 @@ export async function GET(request) {
       filter.isActive = true
     }
     if (roleList) filter.role = { $in: roleList }
+    // startDate / endDate: the day they last signed in.
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range && !isLookup) filter.lastLogin = range
     if (search) {
       // Searching hidden contact fields would let callers rebuild masked values.
       filter.$or = canSeeContact && isAdmin

@@ -5,7 +5,7 @@ import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import {
   Project, ProjectExpense, ProjectRenewal, Task, Milestone, Invoice,
-  ProjectPayment, CombinedInvoice, FreelancerAssignment, ProjectDiscussion, ProjectVendor,
+  ProjectPayment, CombinedInvoice, FreelancerAssignment, ProjectDiscussion, ProjectVendor, SupportTicket,
 } from '@/models'
 import { logActivity } from '@/lib/logActivity'
 import { requirePerm, canDo } from '@/lib/rbac'
@@ -317,6 +317,8 @@ export async function DELETE(request, { params }) {
       Milestone.deleteMany({ projectId: params.id }),
       ProjectDiscussion.deleteMany({ projectId: params.id }),
       ProjectVendor.deleteMany({ projectId: params.id }),
+      // Customers keep their tickets, just no longer about a project.
+      SupportTicket.updateMany({ projectId: params.id }, { $set: { projectId: null } }),
     ])
 
     logActivity({

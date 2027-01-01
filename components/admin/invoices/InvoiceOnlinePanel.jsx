@@ -13,6 +13,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardAction, CardContent }
 import { Input, Textarea, Field } from '@/components/ui/Input'
 import { usePermission } from '@/components/auth/Can'
 import { formatMoney } from '@/lib/currencies'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const bdt = (n) => formatMoney(n, 'BDT')
 const fmtWhen = (d) => d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' }) : '—'
@@ -270,33 +271,35 @@ export default function InvoiceOnlinePanel({ invoice }) {
         )}
 
         {d.payments.length > 0 && (
-          <div className="divide-y divide-gray-100 rounded-lg border border-gray-200/80">
-            {d.payments.map(p => {
-              const st = PAYMENT_STATUS[p.status] ?? { label: p.status, variant: 'default' }
-              return (
-                <div key={p.id} className="flex flex-col gap-1 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-2 text-sm font-medium tabular-nums text-gray-900">
-                      <CreditCard className="size-3.5 text-gray-400" />
-                      {bdt(p.amountPaid ?? p.amount)}
-                      <span className="font-normal text-muted-foreground">
-                        {p.methodLabel ? `· ${p.methodLabel} ` : ''}{p.source === 'ENCLOUD' ? '· on an encloud link' : p.startedVia === 'CLIENT_PORTAL' ? '· client portal' : '· payment link'}
-                      </span>
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {fmtWhen(p.paidAt ?? p.createdAt)}{p.transactionId ? ` · transaction ${p.transactionId}` : ''}{p.livemode === false ? ' · test' : ''}
-                    </p>
-                    {p.booking?.status === 'REVIEW' && <p className="mt-0.5 text-xs text-amber-700">Not booked: {p.booking.note}</p>}
+          <FilteredList rows={d.payments} text={p => [p.methodLabel, p.transactionId, PAYMENT_STATUS[p.status]?.label, p.amountPaid ?? p.amount]} date={p => p.paidAt ?? p.createdAt} placeholder="Method or transaction…" dateLabel="Any day" className="">{shown => (
+            <div className="divide-y divide-gray-100 rounded-lg border border-gray-200/80">
+              {shown.map(p => {
+                const st = PAYMENT_STATUS[p.status] ?? { label: p.status, variant: 'default' }
+                return (
+                  <div key={p.id} className="flex flex-col gap-1 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-2 text-sm font-medium tabular-nums text-gray-900">
+                        <CreditCard className="size-3.5 text-gray-400" />
+                        {bdt(p.amountPaid ?? p.amount)}
+                        <span className="font-normal text-muted-foreground">
+                          {p.methodLabel ? `· ${p.methodLabel} ` : ''}{p.source === 'ENCLOUD' ? '· on an encloud link' : p.startedVia === 'CLIENT_PORTAL' ? '· client portal' : '· payment link'}
+                        </span>
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {fmtWhen(p.paidAt ?? p.createdAt)}{p.transactionId ? ` · transaction ${p.transactionId}` : ''}{p.livemode === false ? ' · test' : ''}
+                      </p>
+                      {p.booking?.status === 'REVIEW' && <p className="mt-0.5 text-xs text-amber-700">Not booked: {p.booking.note}</p>}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Badge variant={st.variant}>{st.label}</Badge>
+                      {p.status === 'PAID' && p.booking?.status === 'BOOKED' && <Badge variant="outline">Booked</Badge>}
+                      {p.status === 'PAID' && p.booking?.status === 'REVIEW' && <Badge variant="warning">Needs a check</Badge>}
+                    </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Badge variant={st.variant}>{st.label}</Badge>
-                    {p.status === 'PAID' && p.booking?.status === 'BOOKED' && <Badge variant="outline">Booked</Badge>}
-                    {p.status === 'PAID' && p.booking?.status === 'REVIEW' && <Badge variant="warning">Needs a check</Badge>}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
+                )
+              })}
+            </div>
+          )}</FilteredList>
         )}
 
         <FilesLock invoiceId={invoice.id} canConfirm={canConfirm} canSync={canSync} />

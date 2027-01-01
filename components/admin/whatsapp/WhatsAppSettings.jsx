@@ -21,6 +21,8 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import EmptyState from '@/components/ui/EmptyState'
 import { Bubble, MessageRow } from '@/components/whatsapp/WhatsAppPanel'
 import { TEMPLATE_GROUPS } from '@/lib/whatsapp/templates'
+import ListFilters, { NoMatches } from '@/components/ui/ListFilters'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const MASK = '••••••••'
 const lc = 'mb-2 block text-sm font-medium leading-none text-gray-900'
@@ -595,20 +597,28 @@ const LOG_FILTERS = [
 
 function LogCard({ reloadKey, last30 }) {
   const [filter, setFilter] = useState('all')
+  const [search, setSearch] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
   const [rows, setRows] = useState(null)
   const [more, setMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
 
+  const query = useCallback(() => {
+    const qs = addRange(new URLSearchParams({ filter, limit: '30' }), range)
+    if (search.trim()) qs.set('search', search.trim())
+    return qs
+  }, [filter, search, range])
+
   const load = useCallback(() => {
     setRows(null)
-    send('GET', `/api/settings/whatsapp/messages?filter=${filter}&limit=30`).then(j => { setRows(j.data); setMore(j.more) }).catch(() => setRows([]))
-  }, [filter])
+    send('GET', `/api/settings/whatsapp/messages?${query()}`).then(j => { setRows(j.data); setMore(j.more) }).catch(() => setRows([]))
+  }, [query])
   useEffect(() => { load() }, [load, reloadKey])
 
   async function loadMore() {
     setLoadingMore(true)
     try {
-      const j = await send('GET', `/api/settings/whatsapp/messages?filter=${filter}&limit=30&before=${encodeURIComponent(rows[rows.length - 1].createdAt)}`)
+      const j = await send('GET', `/api/settings/whatsapp/messages?${query()}&before=${encodeURIComponent(rows[rows.length - 1].createdAt)}`)
       setRows(r => [...r, ...j.data]); setMore(j.more)
     } catch (err) { toast.error(err.message) }
     finally { setLoadingMore(false) }
@@ -640,7 +650,10 @@ function LogCard({ reloadKey, last30 }) {
             </button>
           ))}
         </div>
-        {!rows ? <LoadingSpinner className="py-8" /> : rows.length === 0 ? (
+        <ListFilters search={search} onSearch={setSearch} range={range} onRange={setRange} debounceMs={300} placeholder="Name, number or text…" dateLabel="Any day" />
+        {!rows ? <LoadingSpinner className="py-8" /> : rows.length === 0 && (search.trim() || range.from || range.to) ? (
+          <NoMatches onClear={() => { setSearch(''); setRange(NO_RANGE) }} />
+        ) : rows.length === 0 ? (
           <EmptyState icon={MessageCircle} title="No messages yet" description="Messages sent from invoices and quotations, and clients’ replies, show here." />
         ) : (
           <div className="divide-y divide-gray-100 overflow-hidden rounded-lg border border-gray-200/80">

@@ -5,7 +5,7 @@ import {
   KeyRound, LineChart, Scale, Calculator, FileSpreadsheet, BookOpen, FileCheck, FileMinus, ListChecks,
   Package, PackageCheck, Laptop, ShoppingCart, Boxes, ClipboardCheck, BarChart3, SlidersHorizontal,
   Mail, MessageCircle, CreditCard, ShieldAlert, Plus, AtSign, PenSquare, CalendarRange,
-  PhoneCall, Smartphone, ClipboardPen,
+  PhoneCall, Smartphone, ClipboardPen, LifeBuoy,
 } from 'lucide-react'
 import { canDo } from '@/lib/rbac'
 
@@ -20,6 +20,8 @@ export const NAV = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true, permission: 'dashboard.view' },
   // No permission: every staff member opens the mailbox; the API limits them to assigned accounts.
   { href: '/admin/mail', label: 'Mail', icon: Mail, exclude: ['/admin/mail/accounts'] },
+  // No permission either: without support.view people see the tickets they work on.
+  { href: '/admin/support', label: 'Support', keywords: 'tickets customer help issues complaints assign', icon: LifeBuoy },
   { href: '/admin/organizer', label: 'Organizer', icon: CalendarRange, permission: 'organizer.view' },
   {
     label: 'Sales',

@@ -9,6 +9,7 @@ import Badge from '@/components/ui/Badge'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { Input } from '@/components/ui/Input'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 /**
  * People who can access this company (CompanyMembership rows).
@@ -103,36 +104,38 @@ export default function ClientMembersPanel({ clientId }) {
       ) : members.length === 0 ? (
         <EmptyState icon={Users} title="No people linked yet" className="py-8" />
       ) : (
-        <div className="divide-y divide-gray-100 overflow-hidden rounded-lg border border-gray-200/80">
-          {members.map(m => (
-            <div key={m.userId} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-gray-50/70">
-              <Avatar name={m.name} src={m.avatar} size="sm" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <p className="truncate text-sm font-medium text-gray-900">{m.name}</p>
-                  {m.role === 'OWNER' && (
-                    <Badge variant="warning"><Crown className="size-3" /> Owner</Badge>
-                  )}
-                  {!m.isActive && <Badge>Inactive</Badge>}
+        <FilteredList rows={members} text={m => [m.name, m.email, m.phone, m.role]} placeholder="Name, email or phone…" className="mb-3">{shown => (
+          <div className="divide-y divide-gray-100 overflow-hidden rounded-lg border border-gray-200/80">
+            {shown.map(m => (
+              <div key={m.userId} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-gray-50/70">
+                <Avatar name={m.name} src={m.avatar} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="truncate text-sm font-medium text-gray-900">{m.name}</p>
+                    {m.role === 'OWNER' && (
+                      <Badge variant="warning"><Crown className="size-3" /> Owner</Badge>
+                    )}
+                    {!m.isActive && <Badge>Inactive</Badge>}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-3 text-xs text-muted-foreground">
+                    <span className="truncate">{m.email}</span>
+                    {m.phone && <span className="tabular-nums">{m.phone}</span>}
+                  </div>
                 </div>
-                <div className="mt-0.5 flex items-center gap-3 text-xs text-muted-foreground">
-                  <span className="truncate">{m.email}</span>
-                  {m.phone && <span className="tabular-nums">{m.phone}</span>}
-                </div>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => removeMember(m)}
+                  disabled={removing === m.userId}
+                  className="text-gray-400 hover:bg-red-50 hover:text-red-600"
+                  title="Remove access"
+                >
+                  {removing === m.userId ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                </Button>
               </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => removeMember(m)}
-                disabled={removing === m.userId}
-                className="text-gray-400 hover:bg-red-50 hover:text-red-600"
-                title="Remove access"
-              >
-                {removing === m.userId ? <Loader2 className="animate-spin" /> : <Trash2 />}
-              </Button>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}</FilteredList>
       )}
     </div>
   )

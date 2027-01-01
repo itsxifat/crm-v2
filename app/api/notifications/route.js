@@ -4,6 +4,8 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { Notification } from '@/models'
+import { rangeFromParams } from '@/lib/dateRange'
+import { ciContains } from '@/lib/searchMatch'
 
 // GET /api/notifications – current user's notifications
 export async function GET(request) {
@@ -21,6 +23,11 @@ export async function GET(request) {
 
     const filter = { userId: session.user.id }
     if (unreadOnly) filter.isRead = false
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) filter.createdAt = range
+    const search = (searchParams.get('search') ?? '').trim().slice(0, 100)
+    if (search) filter.$or = [{ title: ciContains(search) }, { message: ciContains(search) }]
 
     const [notifications, total, unreadCount] = await Promise.all([
       Notification.find(filter).skip(skip).limit(limit).sort({ createdAt: -1 }),

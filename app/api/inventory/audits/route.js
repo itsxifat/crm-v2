@@ -12,6 +12,7 @@ import { ensureCategoriesSeeded } from '@/lib/inventory/assets'
 import { NON_TERMINAL_STATUSES, AUDIT_STATUSES } from '@/lib/inventory/constants'
 import { auditGuard, oid, locationMap, descendantIds, locationPath, MAX_AUDIT_LINES } from './_lib/audit'
 import { z } from 'zod'
+import { rangeFromParams } from '@/lib/dateRange'
 
 const optionalId = z.preprocess(
   v => (v === '' || v === undefined ? null : v),
@@ -133,6 +134,9 @@ export async function GET(request) {
       const no = codeContains(search)
       filter.$or = [...(no ? [{ auditNo: no }] : []), { name: rx }]
     }
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) filter.startedAt = range
 
     const [rows, total, counts, locs] = await Promise.all([
       AssetAudit.find(filter)

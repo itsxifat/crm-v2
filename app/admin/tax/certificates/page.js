@@ -22,6 +22,8 @@ import {
   tk, fmtDay, fmtPeriod, sumAmount, partyKeyOf, fiscalYearOptions,
 } from '@/components/tax/taxUi'
 import { cn } from '@/lib/utils'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const DIRECTIONS = [
   { value: 'all', label: 'All certificates' },
@@ -61,18 +63,20 @@ function CertificatesTracker() {
   const [status, setStatus] = useState(STATUSES.some(s => s.value === sp.get('status')) ? sp.get('status') : 'PENDING')
   const [fy, setFy] = useState('')
   const [search, setSearch] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState(new Set())
 
   const params = new URLSearchParams({ direction, type, status, page: String(page), limit: '50' })
   if (fy) params.set('fiscalYear', fy)
   if (search) params.set('search', search)
+  addRange(params, range)
   const { json, loading, error, reload } = useTaxData(`/api/tax/certificates?${params.toString()}`)
   const rows = useMemo(() => json?.data ?? [], [json])
   const summary = json?.summary
 
   // Reset paging & selection when filters change
-  const filterKey = [direction, type, status, fy, search].join('|')
+  const filterKey = [direction, type, status, fy, search, range.from, range.to].join('|')
   const lastKey = useRef(filterKey)
   useEffect(() => {
     if (lastKey.current !== filterKey) { lastKey.current = filterKey; setPage(1); setSelected(new Set()) }
@@ -187,6 +191,7 @@ function CertificatesTracker() {
 
       <div className="flex flex-wrap items-center gap-2">
         <SearchInput value={search} onChange={setSearch} placeholder="Search…" className="w-full sm:w-64" />
+        <DateRange value={range} onChange={setRange} label="Deducted any day" />
         <NativeSelect className="w-full sm:w-auto" value={direction} onChange={e => setDirection(e.target.value)} aria-label="Direction">
           {DIRECTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </NativeSelect>
@@ -200,8 +205,8 @@ function CertificatesTracker() {
           <option value="">All income years</option>
           {fyOptions.map(f => <option key={f} value={f}>FY {f}</option>)}
         </NativeSelect>
-        {(direction !== 'all' || type !== 'all' || status !== 'PENDING' || fy || search) && (
-          <Button variant="ghost" onClick={() => { setDirection('all'); setType('all'); setStatus('PENDING'); setFy(''); setSearch('') }}>Reset</Button>
+        {(direction !== 'all' || type !== 'all' || status !== 'PENDING' || fy || search || range.from || range.to) && (
+          <Button variant="ghost" onClick={() => { setDirection('all'); setType('all'); setStatus('PENDING'); setFy(''); setSearch(''); setRange(NO_RANGE) }}>Reset</Button>
         )}
       </div>
 

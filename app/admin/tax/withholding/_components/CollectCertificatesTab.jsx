@@ -17,6 +17,7 @@ import Tabs from '@/components/ui/Tabs'
 import { Card, CardTitle, CardDescription } from '@/components/ui/Card'
 import { NativeSelect } from '@/components/ui/Input'
 import { cn } from '@/lib/utils'
+import ListFilters, { useListFilter } from '@/components/ui/ListFilters'
 
 const STATUS_TABS = [
   { value: 'PENDING', label: 'Certificate pending' },
@@ -55,7 +56,9 @@ export default function CollectCertificatesTab({ type = 'VDS' }) {
   const [addOpen, setAddOpen] = useState(false)
   const refresh = () => { setSelected(new Set()); reload() }
 
-  const selectedRows = rows.filter(r => selected.has(r.id))
+  const list = useListFilter(rows, { text: r => [r.entryNo, r.partyName, r.partyBin, r.partyTin, r.documentNo, r.section, r.serviceCode, r.certificate?.number, r.deposit?.challanNo], date: r => r.date })
+  // Only what is on screen counts: a row hidden by the filters is never printed or deposited.
+  const selectedRows = list.rows.filter(r => selected.has(r.id))
   const canSelect = (row, sel) => (!sel.length || partyKeyOf(row) === partyKeyOf(sel[0]) ? true : 'One certificate covers one customer')
 
   const totals = useMemo(() => {
@@ -133,20 +136,23 @@ export default function CollectCertificatesTab({ type = 'VDS' }) {
           </div>
         )}
         {error ? <p className="px-5 py-6 text-sm text-red-600">{error}</p> : (
+          <>
+          <ListFilters {...list.bar} placeholder="Customer, number or certificate…" dateLabel="Deducted any day" className="border-b border-gray-100 px-5 py-3" />
           <SelectTable
             columns={columns}
-            rows={rows}
+            rows={list.rows}
             selected={canManage ? selected : null}
             onChange={setSelected}
             canSelect={canSelect}
             loading={loading}
             emptyIcon={Inbox}
-            emptyTitle={isAit ? `No AIT deductions in FY ${fy}` : 'No VDS deductions'}
+            emptyTitle={list.filtered ? 'No results' : isAit ? `No AIT deductions in FY ${fy}` : 'No VDS deductions'}
             emptyDescription={isAit
               ? 'Record TDS on a customer payment to see it here.'
               : 'Record VDS on a customer payment to see it here.'}
             onRowClick={r => setDetailId(r.id)}
           />
+          </>
         )}
       </Card>
 

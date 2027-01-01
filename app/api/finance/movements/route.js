@@ -24,6 +24,7 @@ import {
 import { UPLOAD_URL_RE } from '@/lib/inventory/constants'
 import { getConfig } from '@/lib/getConfig'
 import { COMPANY_UNIT, isValidUnit } from '@/lib/units'
+import { ciContains } from '@/lib/searchMatch'
 
 // Reconcilers see the accounts, statements and reconciliations — and these read-only lists on the same pages.
 const VIEW_PERMS = ['finance.accounts.view', 'finance.accounts.manage', 'finance.accounts.reconcile']
@@ -65,7 +66,7 @@ function fail(field, message, status = 422) {
   return NextResponse.json({ error: message, details: { formErrors: [], fieldErrors: { [field]: [message] } } }, { status })
 }
 
-// GET /api/finance/movements?accountId=&kind=&startDate=&endDate=&page=1&limit=20
+// GET /api/finance/movements?accountId=&kind=&search=&startDate=&endDate=&page=1&limit=20
 // Ledger rows created by money movements (capital, drawings, loans, bank charges, interest,
 // other income, adjustments) and their reversals. Each row says whether it can be reversed
 // (POST /api/finance/movements/[id]) and which rows of the same movement go with it.
@@ -99,6 +100,15 @@ export async function GET(request) {
       if (startDate) date.$gte = parseDhakaDay(startDate).start
       if (endDate) date.$lt = parseDhakaDay(endDate).next
       and.push({ date })
+    }
+    const search = (searchParams.get('search') ?? '').trim().slice(0, 100)
+    if (search) {
+      const rx = ciContains(search)
+      const named = await MoneyAccount.find({ name: rx }).select('_id').lean()
+      and.push({ $or: [
+        { description: rx }, { txnId: rx }, { reference: rx }, { category: rx }, { expenseCategory: rx }, { paidToName: rx }, { vendor: rx }, { 'cheque.no': rx },
+        ...(named.length ? [{ accountId: { $in: named.map(a => a._id) } }] : []),
+      ] })
     }
     const filter = { $and: and }
 

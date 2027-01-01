@@ -9,6 +9,7 @@ import { ciContains } from '@/lib/searchMatch'
 import { codeContains } from '@/lib/codes'
 import { PRODUCT_USER } from '@/lib/products/catalog'
 import { Client, PRODUCT_USER_POPULATE, billsByClient, productByKey, productUserRows } from './_lib/shared'
+import { rangeFromParams } from '@/lib/dateRange'
 
 // GET /api/product-users?product=envo|ncom&search=&page=&limit=   (sales.customers.view)
 // The users of one of our products (Envo accounts, NCOM workspaces) — what the CRM
@@ -32,6 +33,9 @@ export async function GET(request) {
 
     const base = { [product.idField]: { $ne: null } }
     const filter = { ...base }
+    const { range, error: rangeError } = rangeFromParams(sp)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) filter.createdAt = range
     if (search) {
       const contact = canDo(session, 'pii.contact.view')
       const users = await User.find({ $or: contact ? [{ name: ciContains(search) }, { email: ciContains(search) }, { phone: ciContains(search) }] : [{ name: ciContains(search) }] })

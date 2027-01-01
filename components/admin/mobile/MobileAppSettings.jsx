@@ -14,6 +14,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardAction, CardContent, 
 import { Field, Textarea } from '@/components/ui/Input'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import EmptyState from '@/components/ui/EmptyState'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 async function call(method, url, body) {
   const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
@@ -100,18 +101,20 @@ export default function MobileAppSettings() {
         {data.devices.length === 0 ? (
           <EmptyState icon={Smartphone} title="No phones yet" description="Phones appear here once someone signs in to the app." />
         ) : (
-          <ul className="divide-y divide-gray-100 border-t border-gray-100">
-            {data.devices.map(d => (
-              <li key={d.id} className="flex items-center gap-3 px-5 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-gray-900">{d.person}</p>
-                  <p className="truncate text-[13px] text-muted-foreground">{[d.name ?? 'Android phone', d.appVersion && `app ${d.appVersion}`, `last used ${formatDate(d.lastSeenAt)}`].filter(Boolean).join(', ')}</p>
-                </div>
-                <BellRing className={cn('size-4 shrink-0', d.push ? 'text-gray-700' : 'text-gray-300')} aria-label={d.push ? 'Push reaches this phone' : 'Push does not reach this phone'} />
-                <Button variant="ghost" size="sm" onClick={() => signOut(d)} disabled={!!busy}>Sign out</Button>
-              </li>
-            ))}
-          </ul>
+          <FilteredList rows={data.devices} text={d => [d.person, d.name, d.appVersion]} date={d => d.lastSeenAt} placeholder="Person or phone…" dateLabel="Last used any day" className="border-t border-gray-100 px-5 py-3">{shown => (
+            <ul className="divide-y divide-gray-100 border-t border-gray-100">
+              {shown.map(d => (
+                <li key={d.id} className="flex items-center gap-3 px-5 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-gray-900">{d.person}</p>
+                    <p className="truncate text-[13px] text-muted-foreground">{[d.name ?? 'Android phone', d.appVersion && `app ${d.appVersion}`, `last used ${formatDate(d.lastSeenAt)}`].filter(Boolean).join(', ')}</p>
+                  </div>
+                  <BellRing className={cn('size-4 shrink-0', d.push ? 'text-gray-700' : 'text-gray-300')} aria-label={d.push ? 'Push reaches this phone' : 'Push does not reach this phone'} />
+                  <Button variant="ghost" size="sm" onClick={() => signOut(d)} disabled={!!busy}>Sign out</Button>
+                </li>
+              ))}
+            </ul>
+          )}</FilteredList>
         )}
       </Card>
     </div>

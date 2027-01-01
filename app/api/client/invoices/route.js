@@ -9,6 +9,7 @@ import { invoiceMoney, rollUp, deriveStatus, NON_BILLABLE_STATUSES } from '@/lib
 import { ciContains } from '@/lib/searchMatch'
 import { codeContains } from '@/lib/codes'
 import { isValidObjectId } from '@/lib/objectId'
+import { rangeFromParams } from '@/lib/dateRange'
 
 const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100
 
@@ -45,6 +46,9 @@ export async function GET(request) {
     const and        = [{ status: { $ne: 'DRAFT' } }]
     if (status && status !== 'ALL') and.push({ status: String(status) })
     if (projectId) and.push({ $or: [{ projectId }, { projectIds: projectId }] })
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) and.push({ issueDate: range })
     if (search) {
       // Server-side search (the list is paginated): invoice number, or the name
       // / code of one of this company's projects. Numbers match with separators

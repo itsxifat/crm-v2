@@ -9,6 +9,7 @@ import { isValidObjectId } from '@/lib/objectId'
 import { dhakaDate } from '@/lib/dhakaTime'
 import { getOwnEmployeeId, upsertAttendance } from '@/lib/hrAccess'
 import { z } from 'zod'
+import { rangeFromParams } from '@/lib/dateRange'
 
 // Only what the attendance UI shows — never the full Employee (salary, NID…).
 const EMP_POPULATE = {
@@ -50,6 +51,11 @@ export async function GET(request) {
       // Month boundaries in the business timezone (Asia/Dhaka).
       filter.date   = { $gte: dhakaDate(y, m - 1, 1), $lt: dhakaDate(y, m, 1) }
     }
+
+    // startDate / endDate: any days, instead of a month.
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) filter.date = range
 
     // View-only holders (e.g. EMPLOYEE) see just their own attendance.
     if (!canDo(session, 'hr.attendance.manage')) {

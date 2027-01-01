@@ -15,6 +15,8 @@ import EmptyState from '@/components/ui/EmptyState'
 import StatsCard from '@/components/ui/StatsCard'
 import Pagination from '@/components/ui/Pagination'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
+import ListFilters from '@/components/ui/ListFilters'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const TYPE_ICONS = {
   TASK:      ListTodo,
@@ -51,6 +53,8 @@ export default function NotificationsPage() {
   const [page,          setPage]          = useState(1)
   const [total,         setTotal]         = useState(0)
   const [unreadOnly,    setUnreadOnly]    = useState(false)
+  const [search,        setSearch]        = useState('')
+  const [range,         setRange]         = useState(NO_RANGE)
   const [unreadCount,   setUnreadCount]   = useState(0)
   const limit = 25
   const reqId = useRef(0)
@@ -61,6 +65,8 @@ export default function NotificationsPage() {
     try {
       const p   = new URLSearchParams({ page, limit })
       if (unreadOnly) p.set('unread', 'true')
+      if (search.trim()) p.set('search', search.trim())
+      addRange(p, range)
       const res  = await fetch(`/api/notifications?${p}`)
       const json = await res.json()
       if (id !== reqId.current) return
@@ -69,7 +75,7 @@ export default function NotificationsPage() {
       setUnreadCount(json.unreadCount ?? 0)
     } catch { if (id === reqId.current) toast.error('Couldn’t load notifications') }
     finally { if (id === reqId.current) setLoading(false) }
-  }, [page, unreadOnly])
+  }, [page, unreadOnly, search, range])
 
   useEffect(() => { load() }, [load])
 
@@ -138,6 +144,7 @@ export default function NotificationsPage() {
             { value: 'unread', label: 'Unread', count: unreadCount > 0 ? unreadCount : undefined },
           ]}
         />
+        <ListFilters search={search} onSearch={v => { setSearch(v); setPage(1) }} range={range} onRange={r => { setRange(r); setPage(1) }} debounceMs={300} />
       </div>
 
       <div className="flex flex-col items-start gap-6 lg:flex-row">
@@ -145,7 +152,7 @@ export default function NotificationsPage() {
           {loading ? (
             <LoadingSpinner className="py-16" />
           ) : notifications.length === 0 ? (
-            <EmptyState icon={Bell} title={unreadOnly ? 'No unread notifications' : 'No notifications'} />
+            <EmptyState icon={Bell} title={search.trim() || range.from || range.to ? 'No results' : unreadOnly ? 'No unread notifications' : 'No notifications'} />
           ) : (
             <div className="divide-y divide-gray-100">
               {notifications.map(n => {

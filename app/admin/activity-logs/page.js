@@ -17,6 +17,9 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import Pagination from '@/components/ui/Pagination'
 import { NativeSelect, inputClass } from '@/components/ui/Input'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
+import ListFilters, { NoMatches, useListFilter } from '@/components/ui/ListFilters'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -102,6 +105,7 @@ function ActiveUsersPanel({ role, onClose }) {
       .catch(() => setUsers([]))
       .finally(() => setLoading(false))
   }, [role])
+  const list = useListFilter(users, { text: u => [u.name, u.email], date: u => u.lastLogin })
 
   return (
     <div className="fixed inset-y-0 right-0 z-50 flex w-80 max-w-full flex-col border-l border-gray-200/80 bg-white shadow-2xl">
@@ -116,14 +120,18 @@ function ActiveUsersPanel({ role, onClose }) {
         </Button>
       </div>
 
+      {users.length > 0 && <ListFilters {...list.bar} dateLabel="Last login any day" size="sm" className="border-b border-gray-100 px-5 py-3" />}
+
       {/* List */}
       <div className="flex-1 overflow-y-auto py-2">
         {loading ? (
           <LoadingSpinner className="h-32" />
         ) : users.length === 0 ? (
           <EmptyState icon={cfg.icon} title={`No active ${cfg.label.toLowerCase()}s`} />
+        ) : list.rows.length === 0 ? (
+          <NoMatches onClear={list.clear} />
         ) : (
-          users.map(u => (
+          list.rows.map(u => (
             <Link
               key={u.id}
               href={`/admin/activity-logs/${u.id}`}
@@ -148,7 +156,7 @@ function ActiveUsersPanel({ role, onClose }) {
 
 // ─── Users table ──────────────────────────────────────────────────────────────
 
-function UsersTable({ search, roleFilter }) {
+function UsersTable({ search, roleFilter, range }) {
   const [users, setUsers]     = useState([])
   const [meta,  setMeta]      = useState({ page: 1, total: 0, pages: 1 })
   const [page,  setPage]      = useState(1)
@@ -163,6 +171,7 @@ function UsersTable({ search, roleFilter }) {
     const params = new URLSearchParams({ page, limit: 20 })
     if (search)     params.set('search', search)
     if (roleFilter) params.set('role', roleFilter)
+    addRange(params, range)
     try {
       const res  = await fetch(`/api/users?${params}`)
       const json = await res.json()
@@ -174,9 +183,9 @@ function UsersTable({ search, roleFilter }) {
     } finally {
       if (id === reqId.current) setLoading(false)
     }
-  }, [page, search, roleFilter])
+  }, [page, search, roleFilter, range])
 
-  useEffect(() => { setPage(1) }, [search, roleFilter])
+  useEffect(() => { setPage(1) }, [search, roleFilter, range])
   useEffect(() => { load() }, [load])
 
   const roleBadge = (role) => {
@@ -265,6 +274,7 @@ export default function ActivityLogsPage() {
   const [search,       setSearch]       = useState('')
   const [roleFilter,   setRoleFilter]   = useState('')
   const [searchInput,  setSearchInput]  = useState('')
+  const [range,        setRange]        = useState(NO_RANGE)
 
   const loadStats = useCallback(() => {
     setStatsLoading(true)
@@ -348,6 +358,7 @@ export default function ActivityLogsPage() {
               className={cn(inputClass, 'pl-9')}
             />
           </div>
+          <DateRange value={range} onChange={setRange} label="Last login any day" />
           <NativeSelect
             value={roleFilter}
             onChange={e => setRoleFilter(e.target.value)}
@@ -360,7 +371,7 @@ export default function ActivityLogsPage() {
           </NativeSelect>
         </div>
 
-        <UsersTable search={search} roleFilter={roleFilter} />
+        <UsersTable search={search} roleFilter={roleFilter} range={range} />
       </div>
     </div>
   )

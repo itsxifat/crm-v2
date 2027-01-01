@@ -17,6 +17,8 @@ import ActionMenu from '@/components/ui/ActionMenu'
 import FreelancerModal from '@/components/admin/freelancers/FreelancerModal'
 import InviteCredentialsModal from '@/components/admin/freelancers/InviteCredentialsModal'
 import { formatCurrency } from '@/lib/utils'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 function InviteBadge({ accepted }) {
   if (accepted) return null
@@ -35,6 +37,7 @@ export default function AgenciesPage() {
   const [loading,    setLoading]    = useState(true)
   const [search,     setSearch]     = useState('')
   const [page,       setPage]       = useState(1)
+  const [range, setRange] = useState(NO_RANGE)
   const [verify,     setVerify]     = useState('all') // all | pending | verified | unverified
   const [modalOpen,  setModalOpen]  = useState(false)
   const [editing,    setEditing]    = useState(null)
@@ -44,6 +47,7 @@ export default function AgenciesPage() {
     setLoading(true)
     try {
       const params = new URLSearchParams({ page, limit: 20, type: 'AGENCY' })
+      addRange(params, range)
       if (search) params.set('search', search)
       if (verify !== 'all') params.set('verification', verify)
       const res  = await fetch(`/api/freelancers?${params}`)
@@ -56,7 +60,7 @@ export default function AgenciesPage() {
     } finally {
       setLoading(false)
     }
-  }, [page, search, verify])
+  }, [page, search, verify, range])
 
   useEffect(() => { fetchAgencies() }, [fetchAgencies])
 
@@ -123,6 +127,7 @@ export default function AgenciesPage() {
             placeholder="Search…"
             className="w-full sm:w-64"
           />
+          <DateRange value={range} onChange={r => { setRange(r); setPage(1) }} label="Joined any day" />
           <Tabs
             size="sm"
             value={verify}
@@ -141,8 +146,8 @@ export default function AgenciesPage() {
         ) : agencies.length === 0 ? (
           <EmptyState
             icon={Building2}
-            title={search ? 'No results' : 'No agencies found'}
-            description={search ? 'Try a different search' : undefined}
+            title={search || range.from || range.to ? 'No results' : 'No agencies found'}
+            description={search || range.from || range.to ? 'Try adjusting your filters' : undefined}
           />
         ) : (
           <Table>

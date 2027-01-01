@@ -14,6 +14,8 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import PeoplePicker from '@/components/ui/PeoplePicker'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Field, Input, Textarea, NativeSelect } from '@/components/ui/Input'
+import ListFilters, { NoMatches } from '@/components/ui/ListFilters'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const AUDIENCES = [
   ['ALL_STAFF', 'All staff'], ['ROLES', 'Roles'], ['DEPARTMENTS', 'Departments'], ['USERS', 'Chosen people'], ['CLIENTS', 'All clients'], ['FREELANCERS', 'All freelancers'],
@@ -57,15 +59,20 @@ export default function PushPage() {
   const [departments, setDepartments] = useState([])
   const [people, setPeople] = useState([])
   const [sending, setSending] = useState(false)
+  const [search, setSearch] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
+  const filtered = !!(search.trim() || range.from || range.to)
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch('/api/push/broadcasts')
+      const qs = addRange(new URLSearchParams(), range)
+      if (search.trim()) qs.set('search', search.trim())
+      const res = await fetch(`/api/push/broadcasts?${qs}`)
       const j = await res.json()
       if (!res.ok) throw new Error(j.error)
       setRows(j.data); setMeta(j.meta); setError(null)
     } catch (err) { setError(err.message || 'Could not load') }
-  }, [])
+  }, [search, range])
   useEffect(() => { load() }, [load])
 
   const audienceReady = { ROLES: roles.length, DEPARTMENTS: departments.length, USERS: people.length }[type] ?? 1
@@ -138,7 +145,9 @@ export default function PushPage() {
 
         <Card className="overflow-hidden">
           <CardHeader><CardTitle>Sent</CardTitle></CardHeader>
+          <ListFilters search={search} onSearch={setSearch} range={range} onRange={setRange} debounceMs={300} dateLabel="Sent any day" className="border-t border-gray-100 px-5 py-3" />
           {!rows ? <div className="flex justify-center py-12"><LoadingSpinner /></div>
+            : rows.length === 0 && filtered ? <NoMatches onClear={() => { setSearch(''); setRange(NO_RANGE) }} />
             : rows.length === 0 ? <EmptyState icon={BellRing} title="Nothing sent yet" description="Messages you send appear here." />
               : (
                 <ul className="divide-y divide-gray-100 border-t border-gray-100">

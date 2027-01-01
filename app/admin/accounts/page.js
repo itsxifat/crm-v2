@@ -55,6 +55,10 @@ import {
   ITC_BANKING_THRESHOLD,
 } from '@/lib/tax/catalog'
 import { safeLinkUrl } from '@/lib/inventory/constants'
+import SearchInput from '@/components/ui/SearchInput'
+import DateRange from '@/components/ui/DateRange'
+import ListFilters, { FilteredList } from '@/components/ui/ListFilters'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -1589,6 +1593,7 @@ function PaymentModal({ expense: given, onClose, onDone, onUnitChanged }) {
               <p className="text-sm font-semibold text-gray-900">{expense.title}</p>
               <p className="text-xs text-muted-foreground">{expense.category}{expense.subcategory ? ` / ${expense.subcategory}` : ''} · {fmtDate(expense.date)}</p>
               <p className="pt-1 text-xl font-semibold tracking-tight text-gray-900 tabular-nums">{formatCurrency(expense.amount, expense.currency)}</p>
+              <ProjectLine project={expense.projectId} />
               {(payee?.name || expense.paidToName) && (
                 <p className="text-xs text-muted-foreground">Payee <span className="font-medium text-gray-700">{payee?.name ?? expense.paidToName}</span></p>
               )}
@@ -1921,6 +1926,21 @@ function BatchAuthorizeModal({ ids, expenses, onClose, onDone }) {
   )
 }
 
+// The project behind an expense: its ID, name (a link) and customer.
+function ProjectLine({ project }) {
+  if (!project?.name) return null
+  const client = project.clientId?.company || project.clientId?.userId?.name
+  return (
+    <p className="text-xs text-muted-foreground">
+      Project{' '}
+      <Link href={`/admin/projects/${project.id ?? project._id}`} className="font-medium text-gray-700 underline-offset-4 hover:underline">
+        {project.projectCode && <span className="font-mono">{project.projectCode}</span>}{project.projectCode ? ' · ' : ''}{project.name}
+      </Link>
+      {client ? ` · ${client}` : ''}
+    </p>
+  )
+}
+
 // ─── Expense Detail Modal ─────────────────────────────────────────────────────
 // Read-only preview: expense summary + all documents (main invoice, submitted
 // proof, payment proof and — once authorized — the authorized invoice scan).
@@ -1965,6 +1985,10 @@ function ExpenseDetailModal({ expense, onClose }) {
               {formatCurrency(expense.amount, expense.currency)}
               {isForeign && <span className="ml-2 text-xs font-normal text-muted-foreground">≈ {formatCurrency(expense.amountBDT ?? 0, 'BDT')}</span>}
             </p>
+            <ProjectLine project={expense.projectId} />
+            {(expense.payee?.name || expense.paidToName) && (
+              <p className="text-xs text-muted-foreground">Paid to <span className="font-medium text-gray-700">{expense.payee?.name ?? expense.paidToName}</span></p>
+            )}
             {expense.submittedBy?.name && (
               <p className="text-xs text-muted-foreground">Submitted by <span className="font-medium text-gray-700">{expense.submittedBy.name}</span></p>
             )}
@@ -3096,7 +3120,7 @@ function TransactionDetailModal({ tx, onClose }) {
     ['Category', [tx.category, tx.expenseCategory].filter(Boolean).join(' · ') || null],
     ['Venture / product', tx.unitSplits?.length > 1 ? unitSharesLabel(tx, config ?? {}) : unitLabel(tx.unit, config ?? {})],
     ['Paid to / from', party],
-    ['Project', tx.projectId?.name ?? null],
+    ['Project', tx.projectId?.name ? <Link key="p" href={`/admin/projects/${tx.projectId.id ?? tx.projectId._id}`} className="underline-offset-4 hover:underline">{tx.projectId.projectCode ? `${tx.projectId.projectCode} · ` : ''}{tx.projectId.name}</Link> : null],
     ['Account', acct ? `${acct.name} · ${accountTypeLabel(acct.type)}${acct.last4 ? ` ••${acct.last4}` : ''}` : (kind === 'NON_CASH' ? 'Non-cash' : null)],
     ['Method', [method, tx.channel ? (PAYMENT_CHANNEL_LABELS[tx.channel] ?? tx.channel) : null].filter(Boolean).join(' · ') || null],
     ['Transaction ID', tx.txnId ?? null],
@@ -3364,6 +3388,7 @@ function AccountsContent() {
   const [prLoading,   setPrLoading]   = useState(false)
   const [prPage,      setPrPage]      = useState(1)
   const [prStatus,    setPrStatus]    = useState('PENDING')
+  const [prSearch,      setPrSearch]      = useState('')
   const [prCategory,    setPrCategory]    = useState('')
   const [prSubcategory, setPrSubcategory] = useState('')
   const [prStart,       setPrStart]       = useState('')
@@ -3413,6 +3438,8 @@ function AccountsContent() {
   const [pcMeta,      setPcMeta]      = useState({ page: 1, pages: 1, total: 0 })
   const [pcLoading,   setPcLoading]   = useState(false)
   const [pcPage,      setPcPage]      = useState(1)
+  const [pcSearch,    setPcSearch]    = useState('')
+  const [pcRange,     setPcRange]     = useState(NO_RANGE)
   const [pcStatus,    setPcStatus]    = useState('PENDING_CONFIRMATION')
   const [confirmingPc, setConfirmingPc] = useState(null)
   const [reversingPc,  setReversingPc]  = useState(null)   // CONFIRMED → reverse the client payment
@@ -3449,6 +3476,7 @@ function AccountsContent() {
   const [changingUnitTx, setChangingUnitTx] = useState(null)   // row → ChangeUnitModal
   const [datingTx,       setDatingTx]       = useState(null)   // row → PaymentDateModal
   const [txPage,    setTxPage]    = useState(1)
+  const [txSearch,  setTxSearch]  = useState('')
   const [period,    setPeriod]    = useState('month')
   const [startDate, setStartDate] = useState(() => {
     if (isDayKey(fromParam)) return fromParam
@@ -3475,7 +3503,7 @@ function AccountsContent() {
 
   function viewUnitTransactions(unit) {
     setTxUnit(unit)
-    setTxType(''); setTxCategory(''); setTxSubcategory(''); setTxAccount(''); setTxKind('')
+    setTxType(''); setTxCategory(''); setTxSubcategory(''); setTxAccount(''); setTxKind(''); setTxSearch('')
     if (unFrom) setStartDate(unFrom)
     if (unTo)   setEndDate(unTo)
     setTxPage(1)
@@ -3513,6 +3541,7 @@ function AccountsContent() {
     try {
       const params = new URLSearchParams({ page: txPage, limit: 20 })
       if (txType)    params.set('type',      txType)
+      if (txSearch.trim()) params.set('search', txSearch.trim())
       if (txCategory) params.set('category', txCategory)
       if (txSubcategory) params.set('subcategory', txSubcategory)
       if (txAccount) params.set('accountId', txAccount)
@@ -3531,7 +3560,7 @@ function AccountsContent() {
     } finally {
       setTxLoading(false)
     }
-  }, [txPage, txType, txCategory, txSubcategory, txAccount, txKind, txUnit, startDate, endDate])
+  }, [txPage, txSearch, txType, txCategory, txSubcategory, txAccount, txKind, txUnit, startDate, endDate])
 
   const loadPL = useCallback(async () => {
     setPlLoading(true)
@@ -3556,6 +3585,7 @@ function AccountsContent() {
     try {
       const params = new URLSearchParams({ page: prPage, limit: 20 })
       if (prStatus)      params.set('status', prStatus)
+      if (prSearch.trim()) params.set('search', prSearch.trim())
       if (prCategory)    params.set('category', prCategory)
       if (prSubcategory) params.set('subcategory', prSubcategory)
       if (prStart)       params.set('startDate', prStart)
@@ -3573,13 +3603,15 @@ function AccountsContent() {
     } finally {
       setPrLoading(false)
     }
-  }, [prPage, prStatus, prCategory, prSubcategory, prStart, prEnd])
+  }, [prPage, prStatus, prSearch, prCategory, prSubcategory, prStart, prEnd])
 
   const loadPaymentConfirmations = useCallback(async () => {
     setPcLoading(true)
     try {
       const params = new URLSearchParams({ page: pcPage, limit: 20 })
       if (pcStatus) params.set('status', pcStatus)
+      if (pcSearch.trim()) params.set('search', pcSearch.trim())
+      addRange(params, pcRange)
       const res  = await fetch(`/api/project-payments?${params}`)
       const json = await res.json()
       if (!res.ok) throw new Error(json.error)
@@ -3590,7 +3622,7 @@ function AccountsContent() {
     } finally {
       setPcLoading(false)
     }
-  }, [pcPage, pcStatus])
+  }, [pcPage, pcStatus, pcSearch, pcRange])
 
   const loadEditRequests = useCallback(async () => {
     setErLoading(true)
@@ -3921,12 +3953,8 @@ function AccountsContent() {
         <div className="space-y-4">
           {/* Filters */}
           <div className="flex flex-wrap items-center gap-2">
-            <DatePicker value={startDate || null} onChange={v => { setStartDate(v ?? ''); setTxPage(1) }} />
-            <span className="text-sm text-muted-foreground">to</span>
-            <DatePicker value={endDate || null} onChange={v => { setEndDate(v ?? ''); setTxPage(1) }} />
-            {(startDate || endDate) && (
-              <Button variant="ghost" size="sm" onClick={() => { setStartDate(''); setEndDate(''); setTxPage(1) }}>Clear</Button>
-            )}
+            <SearchInput value={txSearch} onChange={v => { setTxSearch(v); setTxPage(1) }} placeholder="Text, number or project ID…" className="w-full sm:w-64" />
+            <DateRange value={{ from: startDate, to: endDate }} onChange={r => { setStartDate(r.from); setEndDate(r.to); setTxPage(1) }} label="All dates" />
             <Tabs
               className="ml-auto"
               value={txType}
@@ -4141,10 +4169,12 @@ function AccountsContent() {
             onChange={v => { setPcStatus(v); setPcPage(1) }}
             tabs={[['PENDING_CONFIRMATION', 'Pending'], ['CONFIRMED', 'Confirmed'], ['REJECTED', 'Rejected'], ['REVERSED', 'Reversed'], ['', 'All']].map(([v, l]) => ({ value: v, label: l }))}
           />
+          <ListFilters search={pcSearch} onSearch={v => { setPcSearch(v); setPcPage(1) }} debounceMs={300} placeholder="Project ID, client or invoice…"
+            range={pcRange} onRange={r => { setPcRange(r); setPcPage(1) }} dateLabel="Any payment day" />
 
           <Card className="overflow-hidden">
             {pcLoading ? <Spinner /> : pcList.length === 0 ? (
-              <EmptyState title="No payment confirmations" />
+              <EmptyState title="No payment confirmations" description={pcSearch.trim() || pcRange.from || pcRange.to ? 'Try another search or other dates.' : undefined} />
             ) : (
                 <Table className="min-w-[600px]">
                   <TableHeader>
@@ -4245,8 +4275,12 @@ function AccountsContent() {
             tabs={[['PENDING', 'Pending'], ['PAID', 'Paid'], ['AUTHORIZED', 'Authorized'], ['REJECTED', 'Rejected'], ['', 'All']].map(([v, l]) => ({ value: v, label: l }))}
           />
 
-          {/* Date + category filters */}
+          {/* Search, date + category filters */}
           <Card className="flex flex-wrap items-end gap-3 p-3">
+            <div className="w-full sm:w-64">
+              <label className={filterLabel}>Search</label>
+              <SearchInput value={prSearch} onChange={v => { setPrSearch(v); setPrPage(1) }} placeholder="Project ID, title, payee…" />
+            </div>
             <Tabs
               size="sm"
               className="self-end"
@@ -4279,8 +4313,8 @@ function AccountsContent() {
                 {subOptions.map(s => <option key={s} value={s}>{s}</option>)}
               </NativeSelect>
             </div>
-            {(prCategory || prSubcategory || prStart || prEnd) && (
-              <Button variant="ghost" onClick={() => { setPrCategory(''); setPrSubcategory(''); setPrStart(''); setPrEnd(''); setPrPreset(''); setPrPage(1) }}>
+            {(prSearch || prCategory || prSubcategory || prStart || prEnd) && (
+              <Button variant="ghost" onClick={() => { setPrSearch(''); setPrCategory(''); setPrSubcategory(''); setPrStart(''); setPrEnd(''); setPrPreset(''); setPrPage(1) }}>
                 Clear
               </Button>
             )}
@@ -4357,7 +4391,12 @@ function AccountsContent() {
                           <span>{pr.category ?? '—'}</span>
                           {pr.subcategory && <span className="block text-xs text-muted-foreground">{pr.subcategory}</span>}
                         </TableCell>
-                        <TableCell className="text-[13px] text-muted-foreground">{pr.projectId?.name ?? (pr.origin === 'SALARY' ? 'Salary' : '—')}</TableCell>
+                        <TableCell className="text-[13px] text-muted-foreground">
+                          {pr.projectId?._id || pr.projectId?.id ? (
+                            <Link href={`/admin/projects/${pr.projectId.id ?? pr.projectId._id}`} className="text-gray-900 underline-offset-4 hover:underline">{pr.projectId.name}</Link>
+                          ) : (pr.origin === 'SALARY' ? 'Salary' : '—')}
+                          {pr.projectId?.projectCode && <span className="block whitespace-nowrap font-mono text-xs text-muted-foreground">{pr.projectId.projectCode}</span>}
+                        </TableCell>
                         <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">{pr.expenseInvoiceNo ?? '—'}</TableCell>
                         <TableCell className="whitespace-nowrap text-right font-medium text-gray-900 tabular-nums">{formatCurrency(pr.amount, pr.currency)}</TableCell>
                         <TableCell><StatusDot status={pr.status} /></TableCell>
@@ -4426,24 +4465,26 @@ function AccountsContent() {
                   <Badge variant="warning">{editRequests.length}</Badge>
                 </div>
               </CardHeader>
-              <div className="divide-y divide-gray-100">
-                {editRequests.map(er => (
-                  <div key={er.id ?? er._id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-gray-900">{er.requesterId?.name ?? '—'} wants to edit an expense</p>
-                      {er.reason && <p className="mt-0.5 text-xs text-muted-foreground">{er.reason}</p>}
+              <FilteredList rows={editRequests} text={er => [er.requesterId?.name, er.reason, er.expenseId?.title, er.expenseId?.expenseId]} date={er => er.createdAt} placeholder="Name or reason…" dateLabel="Any day">{shown => (
+                <div className="divide-y divide-gray-100">
+                  {shown.map(er => (
+                    <div key={er.id ?? er._id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-gray-900">{er.requesterId?.name ?? '—'} wants to edit an expense</p>
+                        {er.reason && <p className="mt-0.5 text-xs text-muted-foreground">{er.reason}</p>}
+                      </div>
+                      <div className="flex shrink-0 gap-2">
+                        <Button size="sm" variant="ghost" onClick={() => setRejectingEr(er)}>
+                          Reject
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => handleApproveEditRequest(er)}>
+                          <CheckCircle2 /> Approve
+                        </Button>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 gap-2">
-                      <Button size="sm" variant="ghost" onClick={() => setRejectingEr(er)}>
-                        Reject
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => handleApproveEditRequest(er)}>
-                        <CheckCircle2 /> Approve
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}</FilteredList>
             </Card>
           )}
         </div>

@@ -6,7 +6,6 @@ import {
   Clock, Monitor, Globe, Activity,
 } from 'lucide-react'
 import Select from '@/components/ui/Select'
-import DatePicker from '@/components/ui/DatePicker'
 import Button from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import PageHeader from '@/components/ui/PageHeader'
@@ -15,6 +14,9 @@ import Avatar from '@/components/ui/Avatar'
 import EmptyState from '@/components/ui/EmptyState'
 import Pagination from '@/components/ui/Pagination'
 import { cn } from '@/lib/utils'
+import DateRange from '@/components/ui/DateRange'
+import SearchInput from '@/components/ui/SearchInput'
+import { NO_RANGE } from '@/lib/dateRange'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -199,8 +201,8 @@ export default function UserActivityLogPage() {
   const [page,         setPage]        = useState(1)
   const [logsLoading,  setLogsLoading] = useState(true)
   const [actionFilter, setActionFilter]= useState('')
-  const [fromDate,     setFromDate]    = useState('')
-  const [toDate,       setToDate]      = useState('')
+  const [search,       setSearch]      = useState('')
+  const [range,        setRange]       = useState(NO_RANGE)
   const logsReqId = useRef(0)
 
   // Load user info
@@ -221,8 +223,9 @@ export default function UserActivityLogPage() {
     setLogsLoading(true)
     const params = new URLSearchParams({ userId, page, limit: 25 })
     if (actionFilter) params.set('action', actionFilter)
-    if (fromDate)     params.set('from', fromDate)
-    if (toDate)       params.set('to', toDate)
+    if (range.from)   params.set('from', range.from)
+    if (range.to)     params.set('to', range.to)
+    if (search.trim()) params.set('search', search.trim())
     fetch(`/api/activity-logs?${params}`)
       .then(r => r.json())
       .then(d => {
@@ -232,12 +235,12 @@ export default function UserActivityLogPage() {
       })
       .catch(() => { if (id === logsReqId.current) setLogs([]) })
       .finally(() => { if (id === logsReqId.current) setLogsLoading(false) })
-  }, [userId, page, actionFilter, fromDate, toDate])
+  }, [userId, page, actionFilter, search, range])
 
-  useEffect(() => { setPage(1) }, [actionFilter, fromDate, toDate])
+  useEffect(() => { setPage(1) }, [actionFilter, search, range])
   useEffect(() => { loadLogs() }, [loadLogs])
 
-  const filtered = !!(actionFilter || fromDate || toDate)
+  const filtered = !!(actionFilter || search || range.from || range.to)
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -270,6 +273,7 @@ export default function UserActivityLogPage() {
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2">
+        <SearchInput value={search} onChange={setSearch} placeholder="What, record or IP…" className="w-full sm:w-64" />
         <Select
           value={actionFilter}
           onChange={v => setActionFilter(v ?? '')}
@@ -278,16 +282,12 @@ export default function UserActivityLogPage() {
           size="sm"
           className="w-full sm:w-44"
         />
-        <div className="flex items-center gap-1.5">
-          <DatePicker value={fromDate || null} onChange={v => setFromDate(v ?? '')} />
-          <span className="text-xs text-muted-foreground">to</span>
-          <DatePicker value={toDate || null} onChange={v => setToDate(v ?? '')} />
-        </div>
+        <DateRange value={range} onChange={setRange} label="Any day" size="sm" />
         {filtered && (
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => { setActionFilter(''); setFromDate(''); setToDate('') }}
+            onClick={() => { setActionFilter(''); setSearch(''); setRange(NO_RANGE) }}
           >
             Clear
           </Button>

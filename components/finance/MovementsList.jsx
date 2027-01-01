@@ -20,6 +20,8 @@ import AccountIcon from './AccountIcon'
 import { ReasonDialog } from './FinanceDialogs'
 import { MOVEMENT_KIND_MAP } from './movementKinds'
 import { formatAmount, fetchJson, todayKey, dayKeyOf } from './accountTheme'
+import ListFilters, { NoMatches } from '@/components/ui/ListFilters'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 /**
  * Recent money movements (capital, drawings, loans, bank charges, interest, other income,
@@ -30,6 +32,9 @@ export default function MovementsList({ accountId = null, refreshKey = 0, limit 
   const [rows, setRows] = useState([])
   const [meta, setMeta] = useState(null)
   const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
+  const filtered = !!(search.trim() || range.from || range.to)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [reversing, setReversing] = useState(null)
@@ -40,7 +45,8 @@ export default function MovementsList({ accountId = null, refreshKey = 0, limit 
     const id = ++seq.current
     setLoading(true)
     try {
-      const qs = new URLSearchParams({ page: String(page), limit: String(limit) })
+      const qs = addRange(new URLSearchParams({ page: String(page), limit: String(limit) }), range)
+      if (search.trim()) qs.set('search', search.trim())
       if (accountId) qs.set('accountId', accountId)
       const json = await fetchJson(`/api/finance/movements?${qs}`)
       if (id !== seq.current) return
@@ -52,7 +58,7 @@ export default function MovementsList({ accountId = null, refreshKey = 0, limit 
     } finally {
       if (id === seq.current) setLoading(false)
     }
-  }, [accountId, page, limit])
+  }, [accountId, page, limit, search, range])
 
   useEffect(() => { load() }, [load, refreshKey])
 
@@ -90,10 +96,14 @@ export default function MovementsList({ accountId = null, refreshKey = 0, limit 
           <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
         </Button>
       </div>
+      <ListFilters search={search} onSearch={v => { setSearch(v); setPage(1) }} range={range} onRange={r => { setRange(r); setPage(1) }}
+        debounceMs={300} placeholder="Description, party or number…" className="border-b border-gray-100 px-5 py-3" />
       {error ? (
         <div className="px-4 py-8 text-center text-sm text-red-600">
           {error} <button type="button" onClick={load} className="ml-2 font-medium underline underline-offset-4">Retry</button>
         </div>
+      ) : !loading && rows.length === 0 && filtered ? (
+        <NoMatches onClear={() => { setSearch(''); setRange(NO_RANGE); setPage(1) }} />
       ) : !loading && rows.length === 0 ? (
         <EmptyState icon={PlusCircle} title="No movements yet" className="py-10" />
       ) : (

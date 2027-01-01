@@ -22,6 +22,7 @@ import { usePermission } from '@/components/auth/Can'
 import { AUDIT_RESULT_META, AUDIT_STATUS_META, CONDITION_OPTIONS } from '@/lib/inventory/constants'
 import { cn } from '@/lib/utils'
 import { codeIncludes } from '@/lib/searchMatch'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const fmtDateTime = (d) => d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' }) : '—'
 const fmtTime = (d) => d ? new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Dhaka' }) : ''
@@ -973,25 +974,27 @@ export default function AuditSessionPage() {
         {unexpected.length === 0 ? (
           <p className="px-5 py-6 text-center text-sm text-muted-foreground">None recorded</p>
         ) : (
-          <ul className="divide-y divide-gray-100">
-            {unexpected.map(u => (
-              <li key={`${u.index}-${u.tag ?? ''}-${u.description ?? ''}`} className="flex items-start gap-3 px-5 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-gray-900">
-                    {u.tag && <span className="mr-1.5 font-mono text-xs text-gray-500">{u.tag}</span>}
-                    {u.description ?? '—'}
-                  </p>
-                  {u.note && <p className="text-xs text-muted-foreground">{u.note}</p>}
-                </div>
-                {running && (
-                  <Button variant="ghost" size="icon-sm" onClick={() => removeUnexpected(u)} aria-label="Remove"
-                    className="text-gray-400 hover:bg-red-50 hover:text-red-600">
-                    <Trash2 />
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
+          <FilteredList rows={unexpected} text={u => [u.tag, u.description, u.note]} placeholder="Tag or description…">{shown => (
+            <ul className="divide-y divide-gray-100">
+              {shown.map(u => (
+                <li key={`${u.index}-${u.tag ?? ''}-${u.description ?? ''}`} className="flex items-start gap-3 px-5 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-gray-900">
+                      {u.tag && <span className="mr-1.5 font-mono text-xs text-gray-500">{u.tag}</span>}
+                      {u.description ?? '—'}
+                    </p>
+                    {u.note && <p className="text-xs text-muted-foreground">{u.note}</p>}
+                  </div>
+                  {running && (
+                    <Button variant="ghost" size="icon-sm" onClick={() => removeUnexpected(u)} aria-label="Remove"
+                      className="text-gray-400 hover:bg-red-50 hover:text-red-600">
+                      <Trash2 />
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}</FilteredList>
         )}
       </Card>
 

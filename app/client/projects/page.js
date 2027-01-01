@@ -14,6 +14,8 @@ import { Card } from '@/components/ui/Card'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { cn } from '@/lib/utils'
 import { codeIncludes } from '@/lib/searchMatch'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, inRange } from '@/lib/dateRange'
 
 // Each project's amounts are shown in that project's own currency.
 const fmtTk = (n, cur = 'BDT') => `${CURRENCIES.find(c => c.code === cur)?.symbol ?? cur} ${(Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`
@@ -27,6 +29,7 @@ export default function ClientProjectsPage() {
   const [error, setError]       = useState(null)
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [search, setSearch]     = useState('')
+  const [range, setRange]       = useState(NO_RANGE)
 
   useEffect(() => {
     const fetchProjects = async () => {
@@ -61,7 +64,7 @@ export default function ClientProjectsPage() {
     const matchSearch = !search.trim() ||
       p.name?.toLowerCase().includes(search.toLowerCase()) ||
       codeIncludes(p.projectCode, search)
-    return matchStatus && matchSearch
+    return matchStatus && matchSearch && inRange(p.startDate, range)
   })
 
   if (loading) {
@@ -105,6 +108,7 @@ export default function ClientProjectsPage() {
           placeholder="Search…"
           className="w-full sm:w-64"
         />
+        <DateRange value={range} onChange={setRange} label="Started any day" />
         <Tabs
           value={statusFilter}
           onChange={setStatusFilter}
@@ -115,7 +119,7 @@ export default function ClientProjectsPage() {
       {/* Table */}
       <Card className="overflow-hidden">
         {filtered.length === 0 ? (
-          statusFilter !== 'ALL' || search
+          statusFilter !== 'ALL' || search || range.from || range.to
             ? <EmptyState icon={FolderOpen} title="No results" description="Try changing the filters." />
             : <EmptyState icon={FolderOpen} title="No projects yet" />
         ) : (

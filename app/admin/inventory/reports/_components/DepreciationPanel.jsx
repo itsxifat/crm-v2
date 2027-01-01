@@ -15,6 +15,7 @@ import { Input, NativeSelect, Field } from '@/components/ui/Input'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { cn } from '@/lib/utils'
 import { fmtMoney, fmtTk, fmtPeriod, fmtDay, currentPeriod, shiftPeriod, fetchJson, errorText } from './format'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const CONVENTION_LABEL = {
   PRORATA_DAYS: 'Pro-rata by days',
@@ -344,48 +345,50 @@ function DepreciationModal({ open, onOpenChange, tab, setTab, canRun, initialPer
             <p className="py-8 text-center text-sm text-muted-foreground">No runs yet</p>
           ) : (
             <div className="overflow-hidden rounded-lg border border-gray-200/80">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Month</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Assets</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead>Posted</TableHead>
-                    <TableHead />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {runs.map(r => (
-                    <TableRow key={r.id} className="align-top">
-                      <TableCell className="whitespace-nowrap font-medium text-gray-900">{r.label}</TableCell>
-                      <TableCell><RunStatus status={r.status} interrupted={r.interrupted} /></TableCell>
-                      <TableCell className="text-right tabular-nums">{r.assetCount}</TableCell>
-                      <TableCell className="text-right tabular-nums">{fmtMoney(r.totalAmount)}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {fmtDay(r.createdAt)} · {r.runByName}
-                        {r.status === 'REVERSED' && (
-                          <span className="block text-gray-400">Reversed {fmtDay(r.reversedAt)}{r.reversedByName ? ` by ${r.reversedByName}` : ''}{r.reversalReason ? ` — ${r.reversalReason}` : ''}</span>
-                        )}
-                        {r.status === 'POSTING' && (
-                          <span className="block text-amber-700">
-                            {r.interrupted ? `Interrupted — run ${r.label} again to recover it` : 'Posting in progress…'}
-                          </span>
-                        )}
-                        {r.notes && r.status !== 'POSTING' && <span className="block whitespace-pre-line text-gray-400">{r.notes}</span>}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {canRun && latestPosted?.id === r.id && (
-                          <Button variant="ghost" size="xs" className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                            onClick={() => { setReverseFor(r); setReason('') }}>
-                            <RotateCcw className="size-3.5" /> Reverse
-                          </Button>
-                        )}
-                      </TableCell>
+              <FilteredList rows={runs} text={r => [r.label, r.period, r.status, r.runByName, r.notes]} date={r => r.createdAt} placeholder="Month or person…" dateLabel="Posted any day">{shown => (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Month</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Assets</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead>Posted</TableHead>
+                      <TableHead />
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {shown.map(r => (
+                      <TableRow key={r.id} className="align-top">
+                        <TableCell className="whitespace-nowrap font-medium text-gray-900">{r.label}</TableCell>
+                        <TableCell><RunStatus status={r.status} interrupted={r.interrupted} /></TableCell>
+                        <TableCell className="text-right tabular-nums">{r.assetCount}</TableCell>
+                        <TableCell className="text-right tabular-nums">{fmtMoney(r.totalAmount)}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {fmtDay(r.createdAt)} · {r.runByName}
+                          {r.status === 'REVERSED' && (
+                            <span className="block text-gray-400">Reversed {fmtDay(r.reversedAt)}{r.reversedByName ? ` by ${r.reversedByName}` : ''}{r.reversalReason ? ` — ${r.reversalReason}` : ''}</span>
+                          )}
+                          {r.status === 'POSTING' && (
+                            <span className="block text-amber-700">
+                              {r.interrupted ? `Interrupted — run ${r.label} again to recover it` : 'Posting in progress…'}
+                            </span>
+                          )}
+                          {r.notes && r.status !== 'POSTING' && <span className="block whitespace-pre-line text-gray-400">{r.notes}</span>}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {canRun && latestPosted?.id === r.id && (
+                            <Button variant="ghost" size="xs" className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                              onClick={() => { setReverseFor(r); setReason('') }}>
+                              <RotateCcw className="size-3.5" /> Reverse
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}</FilteredList>
             </div>
           )}
 

@@ -24,6 +24,8 @@ import EmptyState from '@/components/ui/EmptyState'
 import ActionMenu from '@/components/ui/ActionMenu'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -64,6 +66,7 @@ export default function ClientsPage() {
   const [search,        setSearch]        = useState('')
   const [typeFilter,    setTypeFilter]    = useState('')   // '' | INDIVIDUAL | COMPANY
   const [page,          setPage]          = useState(1)
+  const [range, setRange] = useState(NO_RANGE)
   const [modalOpen,     setModalOpen]     = useState(false)
   const [editingClient, setEditingClient] = useState(null)
 
@@ -71,6 +74,7 @@ export default function ClientsPage() {
     setLoading(true)
     try {
       const params = new URLSearchParams({ page, limit: 20 })
+      addRange(params, range)
       if (search) params.set('search', search)
       if (typeFilter) params.set('clientType', typeFilter)
       const res  = await fetch(`/api/clients?${params}`)
@@ -84,7 +88,7 @@ export default function ClientsPage() {
     } finally {
       setLoading(false)
     }
-  }, [page, search, typeFilter])
+  }, [page, search, typeFilter, range])
 
   useEffect(() => { fetchClients() }, [fetchClients])
 
@@ -160,6 +164,7 @@ export default function ClientsPage() {
             placeholder="Search…"
             className="w-full sm:w-64"
           />
+          <DateRange value={range} onChange={r => { setRange(r); setPage(1) }} label="Added any day" />
           <Tabs
             size="sm"
             value={typeFilter}
@@ -178,8 +183,8 @@ export default function ClientsPage() {
         ) : clients.length === 0 ? (
           <EmptyState
             icon={Users}
-            title={search ? 'No results' : 'No clients yet'}
-            description={search ? 'Try a different search.' : undefined}
+            title={search || typeFilter || range.from || range.to ? 'No results' : 'No clients yet'}
+            description={search || typeFilter || range.from || range.to ? 'Try adjusting your filters.' : undefined}
           />
         ) : (
           <Table className="min-w-[1050px]">

@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import {
   CheckCircle2, Circle, Clock, File, Download,
-  AlertCircle, ChevronDown, ChevronUp, Layers, ChevronRight, FolderOpen, ExternalLink,
+  AlertCircle, ChevronDown, ChevronUp, Layers, ChevronRight, FolderOpen, ExternalLink, LifeBuoy,
 } from 'lucide-react'
 import ProjectStatusBadge from '@/components/portals/ProjectStatusBadge'
 import { formatMoney } from '@/lib/currencies'
@@ -15,6 +15,7 @@ import Badge from '@/components/ui/Badge'
 import EmptyState from '@/components/ui/EmptyState'
 import { Card, CardHeader, CardTitle, CardDescription, CardAction, CardContent } from '@/components/ui/Card'
 import { cn } from '@/lib/utils'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 function TaskStatusBadge({ status }) {
   const map = {
@@ -111,8 +112,8 @@ export default function ClientProjectDetailPage() {
   const completedMilestones = project.milestones?.filter((m) => m.completed).length || 0
   const totalMilestones = project.milestones?.length || 0
 
-  const visibleTasks = showAllTasks ? project.tasks : project.tasks?.slice(0, 5)
-  const visibleMilestones = showAllMilestones ? project.milestones : project.milestones?.slice(0, 5)
+  // Five rows until "Show all"; a search or dates look through all of them.
+  const firstRows = (shown, all, open) => (open || shown.length < all.length ? shown : shown.slice(0, 5))
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -121,6 +122,7 @@ export default function ClientProjectDetailPage() {
         backLabel="Projects"
         title={project.name}
         meta={<ProjectStatusBadge status={project.status} />}
+        actions={<Button variant="outline" href={`/client/support/new?project=${id}`}><LifeBuoy /> Get support</Button>}
       />
 
       {/* Project files (encloud shared link, or the link the team gave) */}
@@ -226,37 +228,39 @@ export default function ClientProjectDetailPage() {
             ))}
           </div>
 
-          <div className="divide-y divide-gray-100">
-            {billing.data.map(inv => {
-              const badge = INVOICE_BADGE[inv.status] ?? { label: inv.status.replace(/_/g, ' '), variant: 'primary' }
-              return (
-                <Link key={inv.id} href={`/client/invoices/${inv.id}`}
-                  className="flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-gray-50/70">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-gray-900">{inv.invoiceNumber}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      Issued {inv.issueDate ? new Date(inv.issueDate).toLocaleDateString() : '—'}
-                      {inv.dueDate ? ` · Due ${new Date(inv.dueDate).toLocaleDateString()}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-3 sm:gap-4">
-                    <div className="text-right">
-                      <p className="text-sm font-medium tabular-nums text-gray-900">
-                        {formatMoney(inv.total, inv.currency)}
-                      </p>
-                      <p className={cn('mt-0.5 text-xs tabular-nums', inv.due > 0.01 ? 'text-red-600' : 'text-emerald-600')}>
-                        {inv.due > 0.01
-                          ? `${formatMoney(inv.due, inv.currency)} due`
-                          : 'Paid in full'}
+          <FilteredList rows={billing.data} text={i => [i.invoiceNumber, INVOICE_BADGE[i.status]?.label ?? i.status]} date={i => i.issueDate} placeholder="Invoice number…" dateLabel="Issued any day">{shown => (
+            <div className="divide-y divide-gray-100">
+              {shown.map(inv => {
+                const badge = INVOICE_BADGE[inv.status] ?? { label: inv.status.replace(/_/g, ' '), variant: 'primary' }
+                return (
+                  <Link key={inv.id} href={`/client/invoices/${inv.id}`}
+                    className="flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-gray-50/70">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-gray-900">{inv.invoiceNumber}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Issued {inv.issueDate ? new Date(inv.issueDate).toLocaleDateString() : '—'}
+                        {inv.dueDate ? ` · Due ${new Date(inv.dueDate).toLocaleDateString()}` : ''}
                       </p>
                     </div>
-                    <Badge variant={badge.variant}>{badge.label}</Badge>
-                    <ChevronRight className="size-4 text-gray-400" />
-                  </div>
-                </Link>
-              )
-            })}
-          </div>
+                    <div className="flex shrink-0 items-center gap-3 sm:gap-4">
+                      <div className="text-right">
+                        <p className="text-sm font-medium tabular-nums text-gray-900">
+                          {formatMoney(inv.total, inv.currency)}
+                        </p>
+                        <p className={cn('mt-0.5 text-xs tabular-nums', inv.due > 0.01 ? 'text-red-600' : 'text-emerald-600')}>
+                          {inv.due > 0.01
+                            ? `${formatMoney(inv.due, inv.currency)} due`
+                            : 'Paid in full'}
+                        </p>
+                      </div>
+                      <Badge variant={badge.variant}>{badge.label}</Badge>
+                      <ChevronRight className="size-4 text-gray-400" />
+                    </div>
+                  </Link>
+                )
+              })}
+            </div>
+          )}</FilteredList>
         </Card>
       )}
 
@@ -267,36 +271,38 @@ export default function ClientProjectDetailPage() {
             <CardTitle>Milestones</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="-mx-2 space-y-0.5">
-              {visibleMilestones.map((milestone) => (
-                <div key={milestone.id} className="flex items-start gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-gray-50/70">
-                  {milestone.completed ? (
-                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
-                  ) : (
-                    <Circle className="mt-0.5 size-4 shrink-0 text-gray-300" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className={cn('text-sm font-medium', milestone.completed ? 'text-gray-400 line-through' : 'text-gray-900')}>
-                      {milestone.title}
-                    </p>
-                    {milestone.description && (
-                      <p className="mt-0.5 text-xs text-muted-foreground">{milestone.description}</p>
+            <FilteredList rows={project.milestones} text={m => [m.title, m.description]} date={m => m.dueDate} placeholder="Milestone…" dateLabel="Due any day" className="mb-3">{shown => (
+              <div className="-mx-2 space-y-0.5">
+                {firstRows(shown, project.milestones, showAllMilestones).map((milestone) => (
+                  <div key={milestone.id} className="flex items-start gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-gray-50/70">
+                    {milestone.completed ? (
+                      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                    ) : (
+                      <Circle className="mt-0.5 size-4 shrink-0 text-gray-300" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className={cn('text-sm font-medium', milestone.completed ? 'text-gray-400 line-through' : 'text-gray-900')}>
+                        {milestone.title}
+                      </p>
+                      {milestone.description && (
+                        <p className="mt-0.5 text-xs text-muted-foreground">{milestone.description}</p>
+                      )}
+                    </div>
+                    {milestone.dueDate && (
+                      <span className={cn(
+                        'flex shrink-0 items-center gap-1 text-xs tabular-nums',
+                        !milestone.completed && new Date(milestone.dueDate) < new Date()
+                          ? 'text-red-600'
+                          : 'text-muted-foreground'
+                      )}>
+                        <Clock className="size-3.5" />
+                        {new Date(milestone.dueDate).toLocaleDateString()}
+                      </span>
                     )}
                   </div>
-                  {milestone.dueDate && (
-                    <span className={cn(
-                      'flex shrink-0 items-center gap-1 text-xs tabular-nums',
-                      !milestone.completed && new Date(milestone.dueDate) < new Date()
-                        ? 'text-red-600'
-                        : 'text-muted-foreground'
-                    )}>
-                      <Clock className="size-3.5" />
-                      {new Date(milestone.dueDate).toLocaleDateString()}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}</FilteredList>
             {project.milestones.length > 5 && (
               <Button variant="ghost" size="sm" className="-ml-2 mt-2" onClick={() => setShowAllMilestones(!showAllMilestones)}>
                 {showAllMilestones ? <><ChevronUp />Show less</> : <><ChevronDown />Show all {project.milestones.length}</>}
@@ -313,28 +319,30 @@ export default function ClientProjectDetailPage() {
             <CardTitle>Tasks</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="divide-y divide-gray-100 rounded-lg border border-gray-200/80">
-              {visibleTasks.map((task) => (
-                <div key={task.id} className="flex items-center gap-3 px-3 py-2.5">
-                  {task.status === 'COMPLETED' ? (
-                    <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
-                  ) : (
-                    <Circle className="size-4 shrink-0 text-gray-300" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className={cn('truncate text-sm font-medium', task.status === 'COMPLETED' ? 'text-gray-400' : 'text-gray-900')}>
-                      {task.title}
-                    </p>
+            <FilteredList rows={project.tasks} text={t => [t.title, t.status]} date={t => t.dueDate} placeholder="Task…" dateLabel="Due any day" className="mb-3">{shown => (
+              <div className="divide-y divide-gray-100 rounded-lg border border-gray-200/80">
+                {firstRows(shown, project.tasks, showAllTasks).map((task) => (
+                  <div key={task.id} className="flex items-center gap-3 px-3 py-2.5">
+                    {task.status === 'COMPLETED' ? (
+                      <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+                    ) : (
+                      <Circle className="size-4 shrink-0 text-gray-300" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className={cn('truncate text-sm font-medium', task.status === 'COMPLETED' ? 'text-gray-400' : 'text-gray-900')}>
+                        {task.title}
+                      </p>
+                    </div>
+                    <TaskStatusBadge status={task.status} />
+                    {task.dueDate && (
+                      <span className="hidden text-xs tabular-nums text-muted-foreground sm:block">
+                        {new Date(task.dueDate).toLocaleDateString()}
+                      </span>
+                    )}
                   </div>
-                  <TaskStatusBadge status={task.status} />
-                  {task.dueDate && (
-                    <span className="hidden text-xs tabular-nums text-muted-foreground sm:block">
-                      {new Date(task.dueDate).toLocaleDateString()}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}</FilteredList>
             {project.tasks.length > 5 && (
               <Button variant="ghost" size="sm" className="-ml-2 mt-2" onClick={() => setShowAllTasks(!showAllTasks)}>
                 {showAllTasks ? <><ChevronUp />Show less</> : <><ChevronDown />Show all {project.tasks.length}</>}
@@ -351,28 +359,30 @@ export default function ClientProjectDetailPage() {
             <CardTitle>Deliverables</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="divide-y divide-gray-100 rounded-lg border border-gray-200/80">
-              {project.documents.map((doc) => (
-                <div key={doc.id} className="flex items-center gap-3 px-3 py-2.5">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-gray-200/80 bg-white shadow-xs">
-                    <File className="size-4 text-gray-600" />
+            <FilteredList rows={project.documents} text={d => [d.name, d.description]} date={d => d.createdAt} placeholder="File name…" dateLabel="Any day" className="mb-3">{shown => (
+              <div className="divide-y divide-gray-100 rounded-lg border border-gray-200/80">
+                {shown.map((doc) => (
+                  <div key={doc.id} className="flex items-center gap-3 px-3 py-2.5">
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-gray-200/80 bg-white shadow-xs">
+                      <File className="size-4 text-gray-600" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-gray-900">{doc.name}</p>
+                      {doc.description && <p className="text-xs text-muted-foreground">{doc.description}</p>}
+                    </div>
+                    <a
+                      href={doc.fileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Download ${doc.name}`}
+                      className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+                    >
+                      <Download />
+                    </a>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-gray-900">{doc.name}</p>
-                    {doc.description && <p className="text-xs text-muted-foreground">{doc.description}</p>}
-                  </div>
-                  <a
-                    href={doc.fileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Download ${doc.name}`}
-                    className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
-                  >
-                    <Download />
-                  </a>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}</FilteredList>
           </CardContent>
         </Card>
       )}

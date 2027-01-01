@@ -11,6 +11,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import ReviseSalaryModal from '@/components/admin/salary/ReviseSalaryModal'
 import { RevisionStatus, changeText } from '@/components/admin/salary/salaryUi'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' }) : '—'
 
@@ -147,36 +148,38 @@ export default function EmployeeSalaryTab({ emp, onChanged }) {
         {revisions.length === 0 ? (
           <EmptyState icon={TrendingUp} title="No salary changes yet" description={mayRevise ? 'Increments, promotions and adjustments appear here with their letters.' : undefined} />
         ) : (
-          <div className="divide-y divide-gray-100">
-            {revisions.map(r => (
-              <div key={r.id} className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="text-sm text-gray-900">
-                    <span className="font-medium">{r.effectiveLabel}</span>
-                    <span className="mx-1.5 text-gray-300">·</span>{r.typeLabel}
-                    <span className="mx-1.5 text-gray-300">·</span>
-                    <span className="tabular-nums"><TkAmt value={r.previousSalary} /> → <span className="font-semibold"><TkAmt value={r.newSalary} /></span></span>
-                    <span className={cn('ml-1.5 text-[13px] tabular-nums', r.change >= 0 ? 'text-emerald-700' : 'text-red-600')}>{changeText(r.previousSalary, r.newSalary)}</span>
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {r.newDesignation && <>{r.previousDesignation ? `${r.previousDesignation} → ` : ''}{r.newDesignation} · </>}
-                    {r.source === 'EDIT' ? `Changed on the profile by ${r.requestedBy?.name ?? '—'}` : <>Proposed by {r.requestedBy?.name ?? '—'}{r.approvedBy && r.status !== 'PENDING' ? ` · ${r.status === 'REJECTED' ? 'declined' : 'approved'} by ${r.approvedBy.name}` : ''}</>}
-                    {r.reason && r.source !== 'EDIT' ? ` · ${r.reason}` : ''}
-                    {r.decisionNote ? ` · Note: ${r.decisionNote}` : ''}
-                  </p>
+          <FilteredList rows={revisions} text={r => [r.typeLabel, r.effectiveLabel, r.newDesignation, r.reason, r.letterNo, r.requestedBy?.name, r.status]} date={r => r.createdAt} placeholder="Type, reason or letter…" dateLabel="Any day">{shown => (
+            <div className="divide-y divide-gray-100">
+              {shown.map(r => (
+                <div key={r.id} className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="text-sm text-gray-900">
+                      <span className="font-medium">{r.effectiveLabel}</span>
+                      <span className="mx-1.5 text-gray-300">·</span>{r.typeLabel}
+                      <span className="mx-1.5 text-gray-300">·</span>
+                      <span className="tabular-nums"><TkAmt value={r.previousSalary} /> → <span className="font-semibold"><TkAmt value={r.newSalary} /></span></span>
+                      <span className={cn('ml-1.5 text-[13px] tabular-nums', r.change >= 0 ? 'text-emerald-700' : 'text-red-600')}>{changeText(r.previousSalary, r.newSalary)}</span>
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {r.newDesignation && <>{r.previousDesignation ? `${r.previousDesignation} → ` : ''}{r.newDesignation} · </>}
+                      {r.source === 'EDIT' ? `Changed on the profile by ${r.requestedBy?.name ?? '—'}` : <>Proposed by {r.requestedBy?.name ?? '—'}{r.approvedBy && r.status !== 'PENDING' ? ` · ${r.status === 'REJECTED' ? 'declined' : 'approved'} by ${r.approvedBy.name}` : ''}</>}
+                      {r.reason && r.source !== 'EDIT' ? ` · ${r.reason}` : ''}
+                      {r.decisionNote ? ` · Note: ${r.decisionNote}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <RevisionStatus r={r} />
+                    {r.letterNo && (
+                      <a href={`/api/salary-revisions/${r.id}/letter`} target="_blank" rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[13px] font-medium text-gray-700 underline-offset-4 hover:underline">
+                        <FileText className="size-3.5" /> Letter
+                      </a>
+                    )}
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <RevisionStatus r={r} />
-                  {r.letterNo && (
-                    <a href={`/api/salary-revisions/${r.id}/letter`} target="_blank" rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[13px] font-medium text-gray-700 underline-offset-4 hover:underline">
-                      <FileText className="size-3.5" /> Letter
-                    </a>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}</FilteredList>
         )}
       </Card>
     </div>

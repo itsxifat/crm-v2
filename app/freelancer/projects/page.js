@@ -11,6 +11,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Card } from '@/components/ui/Card'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
 
@@ -90,59 +91,61 @@ export default function FreelancerProjectsPage() {
         {assignments.length === 0 ? (
           <EmptyState icon={FolderOpen} title="No assignments yet" />
         ) : (
-          <Table className="min-w-[700px]">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Code</TableHead>
-                <TableHead>Project</TableHead>
-                <TableHead>Venture</TableHead>
-                <TableHead className="text-right">My payment</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Payment</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead className="w-24"><span className="sr-only">Action</span></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {assignments.map(a => {
-                const pay = PAYMENT_STATUS_LABEL[a.paymentStatus] ?? PAYMENT_STATUS_LABEL.PENDING
-                return (
-                  <TableRow key={a.id ?? a._id}>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
-                      {a.projectId?.projectCode ?? '—'}
-                    </TableCell>
-                    <TableCell className="font-medium text-gray-900">{a.projectId?.name ?? '—'}</TableCell>
-                    <TableCell>
-                      {a.projectId?.venture
-                        ? <Badge variant={VENTURE_VARIANT[a.projectId.venture] ?? 'default'}>{a.projectId.venture}</Badge>
-                        : <span className="text-gray-300">—</span>}
-                    </TableCell>
-                    <TableCell className="text-right font-medium tabular-nums text-gray-900">
-                      {a.paymentAmount ? formatCurrency(a.paymentAmount, a.currency) : '—'}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={ASSIGNMENT_STATUS_VARIANT[a.status] ?? 'default'}>{humanize(a.status)}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={pay.variant}>{pay.label}</Badge>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(a.createdAt)}</TableCell>
-                    <TableCell className="text-right">
-                      {a.status === 'ASSIGNED' && (
-                        <Button
-                          size="xs"
-                          onClick={() => acceptAssignment(a.id ?? a._id)}
-                          loading={acting === (a.id ?? a._id)}
-                        >
-                          Accept
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
+          <FilteredList rows={assignments} text={a => [a.projectId?.name, a.projectId?.projectCode, a.projectId?.venture, humanize(a.status), PAYMENT_STATUS_LABEL[a.paymentStatus]?.label]} date={a => a.createdAt} placeholder="Project ID or name…" dateLabel="Any day">{shown => (
+            <Table className="min-w-[700px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Code</TableHead>
+                  <TableHead>Project</TableHead>
+                  <TableHead>Venture</TableHead>
+                  <TableHead className="text-right">My payment</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Payment</TableHead>
+                  <TableHead>Date</TableHead>
+                  <TableHead className="w-24"><span className="sr-only">Action</span></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map(a => {
+                  const pay = PAYMENT_STATUS_LABEL[a.paymentStatus] ?? PAYMENT_STATUS_LABEL.PENDING
+                  return (
+                    <TableRow key={a.id ?? a._id}>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        {a.projectId?.projectCode ?? '—'}
+                      </TableCell>
+                      <TableCell className="font-medium text-gray-900">{a.projectId?.name ?? '—'}</TableCell>
+                      <TableCell>
+                        {a.projectId?.venture
+                          ? <Badge variant={VENTURE_VARIANT[a.projectId.venture] ?? 'default'}>{a.projectId.venture}</Badge>
+                          : <span className="text-gray-300">—</span>}
+                      </TableCell>
+                      <TableCell className="text-right font-medium tabular-nums text-gray-900">
+                        {a.paymentAmount ? formatCurrency(a.paymentAmount, a.currency) : '—'}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={ASSIGNMENT_STATUS_VARIANT[a.status] ?? 'default'}>{humanize(a.status)}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={pay.variant}>{pay.label}</Badge>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(a.createdAt)}</TableCell>
+                      <TableCell className="text-right">
+                        {a.status === 'ASSIGNED' && (
+                          <Button
+                            size="xs"
+                            onClick={() => acceptAssignment(a.id ?? a._id)}
+                            loading={acting === (a.id ?? a._id)}
+                          >
+                            Accept
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          )}</FilteredList>
         )}
       </Card>
     </div>

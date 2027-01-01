@@ -30,6 +30,8 @@ import {
 } from '@/lib/rbac'
 import { TIN_REGEX } from '@/lib/tax/catalog'
 import { cn } from '@/lib/utils'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -804,6 +806,7 @@ export default function EmployeesPage() {
   const [sortBy,     setSortBy]     = useState('')
   const [status,     setStatus]     = useState('')
   const [page,       setPage]       = useState(1)
+  const [range, setRange] = useState(NO_RANGE)
   const [modalOpen,    setModalOpen]    = useState(false)
   const [editing,      setEditing]      = useState(null)
   const [permModalOpen, setPermModalOpen] = useState(false)
@@ -816,6 +819,7 @@ export default function EmployeesPage() {
     setLoading(true)
     try {
       const p = new URLSearchParams({ page, limit: 20 })
+      addRange(p, range)
       if (search)     p.set('search',     search)
       if (department) p.set('department', department)
       if (year)       p.set('year',       year)
@@ -832,7 +836,7 @@ export default function EmployeesPage() {
     } finally {
       setLoading(false)
     }
-  }, [page, search, department, year, sortBy, status])
+  }, [page, search, department, year, sortBy, status, range])
 
   useEffect(() => { load() }, [load])
 
@@ -933,6 +937,7 @@ export default function EmployeesPage() {
           placeholder="Search name, email, ID…"
           className="w-full sm:w-64"
         />
+        <DateRange value={range} onChange={r => { setRange(r); setPage(1) }} label="Joined any day" />
         <Select value={department} onChange={v => { setDepartment(v ?? ''); setPage(1) }}
           options={departments.map(d => ({ value: d.shortCode, label: d.name }))}
           placeholder="All departments"
@@ -969,8 +974,8 @@ export default function EmployeesPage() {
         ) : employees.length === 0 ? (
           <EmptyState
             icon={Users}
-            title={search ? 'No results' : 'No employees yet'}
-            description={search ? 'Try a different search.' : undefined}
+            title={search || range.from || range.to ? 'No results' : 'No employees yet'}
+            description={search || range.from || range.to ? 'Try adjusting your filters.' : undefined}
           />
         ) : (
           <Table className="min-w-[1000px]">

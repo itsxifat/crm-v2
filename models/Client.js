@@ -64,6 +64,9 @@ const ClientSchema = new mongoose.Schema(
     // The same for an NCOM workspace (its number in NCOM).
     ncomId:    { type: Number, default: undefined },
     ncomOwned: { type: Boolean, default: undefined },
+    // Products staff say this customer uses (ids of Configuration → Products), beside the
+    // linked accounts above and the ones they are invoiced for (lib/support/products.js).
+    products:  { type: [String], default: undefined },
 
     // Company-level portal access switch. false → no member can use this
     // company's portal (checked in lib/clientAccess.js). Independent of User.isActive.

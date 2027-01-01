@@ -13,6 +13,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { LOCATION_TYPE_OPTIONS } from '@/lib/inventory/constants'
 import { cn } from '@/lib/utils'
 import { fetchJson, errorText } from '../../reports/_components/format'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const EMPTY = { name: '', code: '', type: 'OFFICE', parentId: '', address: '', notes: '', isActive: true }
 
@@ -196,44 +197,46 @@ export default function LocationsTab() {
           <EmptyState icon={MapPin} title="No locations yet"
             action={<Button variant="outline" onClick={() => setModal({ open: true, location: null })}><Plus /> New location</Button>} />
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Location</TableHead>
-                <TableHead>Code</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead className="hidden md:table-cell">Address</TableHead>
-                <TableHead className="text-right">Assets</TableHead>
-                <TableHead className="text-right">Stock items</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map(l => (
-                <TableRow key={l.id} className={cn(!l.isActive && 'opacity-60')}>
-                  <TableCell>
-                    <div className="flex items-center gap-1.5" style={{ paddingLeft: `${(l.depth || 0) * 16}px` }}>
-                      {l.depth > 0 && <CornerDownRight className="size-3.5 shrink-0 text-gray-300" />}
-                      <span className="font-medium text-gray-900">{l.name}</span>
-                      {!l.isActive && <span className="text-xs text-gray-400">(inactive)</span>}
-                    </div>
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">{l.code ?? <span className="text-gray-300">—</span>}</TableCell>
-                  <TableCell>{l.typeLabel}</TableCell>
-                  <TableCell className="hidden max-w-[260px] truncate text-muted-foreground md:table-cell">{l.address ?? ''}</TableCell>
-                  <TableCell className="text-right tabular-nums">{l.heldCount ?? 0}</TableCell>
-                  <TableCell className="text-right tabular-nums">{l.stockItemCount ?? 0}</TableCell>
-                  <TableCell className="text-right">
-                    <ActionMenu items={[
-                      { label: 'Edit', icon: Pencil, onClick: () => setModal({ open: true, location: l }) },
-                      { label: l.isActive ? 'Deactivate' : 'Reactivate', icon: l.isActive ? Archive : ArchiveRestore, onClick: () => toggleActive(l) },
-                      { label: 'Delete', icon: Trash2, danger: true, onClick: () => remove(l) },
-                    ]} />
-                  </TableCell>
+          <FilteredList rows={visible} text={l => [l.name, l.code, l.typeLabel, l.address]} placeholder="Name, code or address…">{shown => (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Location</TableHead>
+                  <TableHead>Code</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead className="hidden md:table-cell">Address</TableHead>
+                  <TableHead className="text-right">Assets</TableHead>
+                  <TableHead className="text-right">Stock items</TableHead>
+                  <TableHead />
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {shown.map(l => (
+                  <TableRow key={l.id} className={cn(!l.isActive && 'opacity-60')}>
+                    <TableCell>
+                      <div className="flex items-center gap-1.5" style={{ paddingLeft: `${(l.depth || 0) * 16}px` }}>
+                        {l.depth > 0 && <CornerDownRight className="size-3.5 shrink-0 text-gray-300" />}
+                        <span className="font-medium text-gray-900">{l.name}</span>
+                        {!l.isActive && <span className="text-xs text-gray-400">(inactive)</span>}
+                      </div>
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">{l.code ?? <span className="text-gray-300">—</span>}</TableCell>
+                    <TableCell>{l.typeLabel}</TableCell>
+                    <TableCell className="hidden max-w-[260px] truncate text-muted-foreground md:table-cell">{l.address ?? ''}</TableCell>
+                    <TableCell className="text-right tabular-nums">{l.heldCount ?? 0}</TableCell>
+                    <TableCell className="text-right tabular-nums">{l.stockItemCount ?? 0}</TableCell>
+                    <TableCell className="text-right">
+                      <ActionMenu items={[
+                        { label: 'Edit', icon: Pencil, onClick: () => setModal({ open: true, location: l }) },
+                        { label: l.isActive ? 'Deactivate' : 'Reactivate', icon: l.isActive ? Archive : ArchiveRestore, onClick: () => toggleActive(l) },
+                        { label: 'Delete', icon: Trash2, danger: true, onClick: () => remove(l) },
+                      ]} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}</FilteredList>
         )}
       </Card>
 

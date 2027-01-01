@@ -14,6 +14,7 @@ import {
   itemSchema, serializeItem, ITEM_POPULATE, validationError, httpError, escapeRegex, csvResponse, todayKey, checkItemRefs,
 } from './_lib/stock'
 import { errorResponse, readJson } from '../purchases/_lib/http'
+import { rangeFromParams } from '@/lib/dateRange'
 
 const VIEW_PERMS = ['inventory.view', 'inventory.manage', 'inventory.assign']
 
@@ -65,6 +66,9 @@ export async function GET(request) {
       filter.$or = [...(sku ? [{ sku }] : []), { name: re }, { notes: re }]
     }
     if (searchParams.get('lowStock') === '1') Object.assign(filter, LOW_STOCK_EXPR)
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) filter.createdAt = range
     const sort = SORTS[searchParams.get('sort')] ?? SORTS.name
 
     const [rows, total] = await Promise.all([

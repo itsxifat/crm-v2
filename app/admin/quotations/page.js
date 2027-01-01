@@ -18,6 +18,8 @@ import { Can, usePermission } from '@/components/auth/Can'
 import { CURRENCIES } from '@/lib/currencies'
 import { isVatQuotation } from '@/lib/quotation'
 import { cn } from '@/lib/utils'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const STATUS_STYLES = {
   DRAFT:    { variant: 'default', label: 'Draft' },
@@ -38,6 +40,7 @@ export default function QuotationsPage() {
   const [search,     setSearch]     = useState('')
   const [status,     setStatus]     = useState('')
   const [page,       setPage]       = useState(1)
+  const [range, setRange] = useState(NO_RANGE)
   const [total,      setTotal]      = useState(0)
   const [deleting,   setDeleting]   = useState(null)
   const { can } = usePermission()
@@ -50,6 +53,7 @@ export default function QuotationsPage() {
     setLoading(true)
     try {
       const p = new URLSearchParams({ page, limit })
+      addRange(p, range)
       if (search) p.set('search', search)
       if (status) p.set('status', status)
       const res  = await fetch(`/api/quotations?${p}`)
@@ -60,7 +64,7 @@ export default function QuotationsPage() {
       setTotal(json.meta?.total ?? 0)
     } catch (err) { if (id === reqId.current) toast.error(err.message || 'Failed to load quotations') }
     finally { if (id === reqId.current) setLoading(false) }
-  }, [page, search, status])
+  }, [page, search, status, range])
 
   useEffect(() => { load() }, [load])
 
@@ -97,7 +101,7 @@ export default function QuotationsPage() {
   }
 
   const pages = Math.ceil(total / limit)
-  const filtered = !!(search || status)
+  const filtered = !!(search || status || range.from || range.to)
 
   return (
     <div className="space-y-6">
@@ -125,6 +129,7 @@ export default function QuotationsPage() {
             </button>
           )}
         </div>
+        <DateRange value={range} onChange={r => { setRange(r); setPage(1) }} label="Issued any day" />
         <NativeSelect value={status} onChange={e => { setStatus(e.target.value); setPage(1) }} className="w-auto min-w-[140px]">
           <option value="">All statuses</option>
           {Object.entries(STATUS_STYLES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}

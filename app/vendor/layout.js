@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { APP_VIEW_COOKIE } from '@/lib/mobile/appView'
+import NotificationBell from '@/components/shared/NotificationBell'
 import VendorSidebar, { VendorMobileNav } from './VendorSidebar'
 
 export const metadata = { title: 'Vendor Portal' }
@@ -27,6 +28,7 @@ export default async function VendorLayout({ children }) {
           <header className="flex h-14 shrink-0 items-center gap-2 border-b border-gray-100 bg-white px-3 sm:px-4">
             <VendorMobileNav />
             <div className="ml-auto flex items-center gap-2.5">
+              <NotificationBell />
               <div className="hidden text-right sm:block">
                 <p className="max-w-[180px] truncate text-sm font-medium leading-tight text-gray-900">{session.user.name}</p>
                 <p className="text-xs leading-tight text-muted-foreground">Vendor</p>

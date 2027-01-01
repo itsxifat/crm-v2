@@ -11,7 +11,7 @@ import { hit } from '@/lib/rateLimit'
 const bodySchema = z.object({
   to:     z.string().trim().max(40).optional(),
   target: z.object({
-    type:  z.enum(['client', 'lead', 'call']),
+    type:  z.enum(['client', 'lead', 'call', 'ticket']),
     id:    z.string().trim().min(1).max(64),
     field: z.string().trim().min(1).max(32).optional(),
   }).strict().optional(),
@@ -44,7 +44,7 @@ export async function POST(request) {
     const t = parsed.data.target
     logActivity({
       userId: session.user.id, userRole: session.user.role, action: 'CALL',
-      entity: t ? { client: 'CLIENT', lead: 'LEAD', call: 'CALL_LOG' }[t.type] : 'PHONE', entityId: t?.id ?? null,
+      entity: t ? { client: 'CLIENT', lead: 'LEAD', call: 'CALL_LOG', ticket: 'SUPPORT_TICKET' }[t.type] : 'PHONE', entityId: t?.id ?? null,
       changes: JSON.stringify({ via: 'ring-my-phone', extension: access.extension, ...(t ? { field: t.field } : {}) }), request,
     })
     return json({ data: { ok: true, extension: access.extension, display } }, 202)

@@ -15,6 +15,8 @@ import { Input, Textarea, Field } from '@/components/ui/Input'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { cn } from '@/lib/utils'
 import { fmtAmount, fmtDay, readJson, RETURN_TYPE_LABELS } from '../_lib/format'
+import ListFilters, { NoMatches } from '@/components/ui/ListFilters'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const STATUS_VARIANTS = {
   FILED:   'success',
@@ -101,6 +103,9 @@ export default function FiledHistory({ refreshKey, currentKey, canFile, onSelect
   const [rows, setRows] = useState([])
   const [meta, setMeta] = useState(null)
   const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
+  const filtered = !!(search.trim() || range.from || range.to)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [editing, setEditing] = useState(null)
@@ -111,7 +116,9 @@ export default function FiledHistory({ refreshKey, currentKey, canFile, onSelect
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch(`/api/tax/filings?kind=VAT_RETURN&page=${page}&limit=12`)
+      const qs = addRange(new URLSearchParams({ kind: 'VAT_RETURN', page: String(page), limit: '12' }), range)
+      if (search.trim()) qs.set('search', search.trim())
+      const res = await fetch(`/api/tax/filings?${qs}`)
       const json = await readJson(res)
       if (my !== seq.current) return
       setRows(json.data ?? [])
@@ -121,7 +128,7 @@ export default function FiledHistory({ refreshKey, currentKey, canFile, onSelect
     } finally {
       if (my === seq.current) setLoading(false)
     }
-  }, [page])
+  }, [page, search, range])
 
   useEffect(() => { load() }, [load, refreshKey])
 
@@ -135,12 +142,16 @@ export default function FiledHistory({ refreshKey, currentKey, canFile, onSelect
           </Button>
         </CardAction>
       </CardHeader>
+      <ListFilters search={search} onSearch={v => { setSearch(v); setPage(1) }} range={range} onRange={r => { setRange(r); setPage(1) }}
+        debounceMs={300} placeholder="Period or acknowledgement…" dateLabel="Filed any day" className="border-t border-gray-100 px-5 py-3" />
       {loading && !rows.length ? (
         <LoadingSpinner className="border-t border-gray-100 py-10" />
       ) : error ? (
         <div className="border-t border-gray-100 px-5 py-8 text-center text-sm text-red-600">
           {error} <button type="button" onClick={load} className="ml-2 font-medium text-gray-900 underline underline-offset-4">Retry</button>
         </div>
+      ) : rows.length === 0 && filtered ? (
+        <NoMatches className="border-t border-gray-100" onClear={() => { setSearch(''); setRange(NO_RANGE); setPage(1) }} />
       ) : rows.length === 0 ? (
         <EmptyState
           icon={FileSpreadsheet}

@@ -10,11 +10,13 @@ import { logActivity } from '@/lib/logActivity'
 import { maskList, TAX_ENTRY_PII } from '@/lib/pii'
 import { round2 } from '@/lib/tax/catalog'
 import {
-  errorResponse, serializeEntry, tdsDueInfo, vdsDepositDueInfo, todayKey, moneySum, num, depositPaidOf, depositBalanceOf,
+  errorResponse, serializeEntry, tdsDueInfo, vdsDepositDueInfo, todayKey, moneySum, num, depositPaidOf, depositBalanceOf, escapeRegex,
 } from '../entries/_lib/common'
 import { recordChallanDeposit, DEPOSIT_KIND_META } from '../entries/_lib/deposits'
 import { UPLOAD_URL_RE } from '@/lib/inventory/constants'
 import { z } from 'zod'
+import { rangeFromParams } from '@/lib/dateRange'
+import { codeContains } from '@/lib/codes'
 
 const HISTORY_FILTERS = {
   TDS:     { entryType: 'TDS_DEPOSIT' },
@@ -95,6 +97,18 @@ export async function GET(request) {
     if (fy) {
       if (!/^\d{4}(-\d{2})?$/.test(fy)) return NextResponse.json({ error: 'fiscalYear must look like 2026-27' }, { status: 400 })
       filter.fiscalYear = fy
+    }
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) filter.date = range
+    const search = (searchParams.get('search') ?? '').trim().slice(0, 100)
+    if (search) {
+      const rx = { $regex: escapeRegex(search), $options: 'i' }
+      const code = codeContains(search)
+      filter.$or = [
+        { 'deposit.challanNo': rx }, { documentNo: rx }, { 'challan.bank': rx }, { 'challan.branch': rx }, { notes: rx },
+        ...(code ? [{ entryNo: code }, { documentNo: code }, { 'deposit.challanNo': code }] : []),
+      ]
     }
     const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10) || 1)
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') ?? '20', 10) || 20))

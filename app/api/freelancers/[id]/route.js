@@ -4,7 +4,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { User, Freelancer, Timesheet, Agreement, Document, SalaryPayout, FreelancerAssignment } from '@/models'
-import { requirePerm, requireStaff } from '@/lib/rbac'
+import { canDo, canDoAny, requirePerm, requireStaff } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
 import { maskDoc, FREELANCER_PII, restoreMaskedValues } from '@/lib/pii'
 import { computeFreelancerFinance } from '@/lib/freelancerBalance'
@@ -12,6 +12,7 @@ import { calcFreelancerProfileCompletion } from '@/models/Freelancer'
 import { logActivity } from '@/lib/logActivity'
 import { BIN_REGEX, TIN_REGEX, normalizeBin } from '@/lib/tax/catalog'
 import { z } from 'zod'
+import { freelancerPayments } from '@/lib/freelancerPayments'
 
 // ── Tax identity (payee side of TDS / VDS). Blank ⇒ null. ───────────────────
 const TAX_FIELDS = ['tin', 'bin', 'payeeType', 'hasPsr']
@@ -98,7 +99,7 @@ export async function GET(request, { params }) {
 
     if (!freelancer) return NextResponse.json({ error: 'Freelancer not found' }, { status: 404 })
 
-    const [assignments, salaryPayouts, timesheets, agreements, documents, finance] = await Promise.all([
+    const [assignments, salaryPayouts, timesheets, agreements, documents, finance, payments] = await Promise.all([
       FreelancerAssignment.find({ freelancerId: params.id }).sort({ createdAt: -1 })
         .populate({ path: 'projectId', select: 'id name projectCode venture status' }),
       SalaryPayout.find({ freelancerId: params.id }).sort({ period: -1 }),
@@ -107,6 +108,12 @@ export async function GET(request, { params }) {
       Agreement.find({ freelancerId: params.id }).sort({ createdAt: -1 }),
       Document.find({ freelancerId: params.id }).sort({ createdAt: -1 }),
       computeFreelancerFinance(params.id),
+      // Every payment with its project; who paid it, from where and the ledger entry only
+      // for people who work in the accounts.
+      freelancerPayments(params.id, {
+        staff: canDoAny(session, ['finance.payments.confirm', 'finance.transactions.view']),
+        seeSalary: canDo(session, 'pii.financial.view'),
+      }),
     ])
 
     return NextResponse.json({
@@ -117,7 +124,7 @@ export async function GET(request, { params }) {
         kycDocuments: (freelancer.documents ?? []).map(d => (d?.toJSON ? d.toJSON() : { ...d })),
         // Plain objects so FREELANCER_PII can mask payout amounts.
         salaryPayouts: salaryPayouts.map(p => p.toJSON()),
-        assignments, timesheets, agreements, documents, finance,
+        assignments, timesheets, agreements, documents, finance, payments,
       }, FREELANCER_PII),
     })
   } catch (err) {

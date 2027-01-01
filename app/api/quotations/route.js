@@ -17,6 +17,7 @@ import {
   QUOTATION_POPULATE, quotationJSON, QuotationBodySchema, validationBody,
   loadVatSettings, resolveQuotationVat, parseDateInput,
 } from './_lib/server'
+import { rangeFromParams } from '@/lib/dateRange'
 
 const STATUSES = ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED']
 
@@ -53,6 +54,9 @@ export async function GET(request) {
     if (status)   filter.status   = status
     if (leadId)   filter.leadId   = leadId
     if (clientId) filter.clientId = clientId
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) filter.issueDate = range
 
     const populate = [
       { path: 'leadId',   select: 'name company' },

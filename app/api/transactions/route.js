@@ -21,6 +21,7 @@ import {
   fitsOutstanding, receiptRoundingEnabled,
 } from '@/lib/paymentLedger'
 import { z } from 'zod'
+import { projectClauses } from '@/lib/moneySearch'
 
 const optStr = (max) => z.string().max(max).optional().nullable()
 
@@ -162,7 +163,7 @@ export async function GET(request) {
     }
     if (search) {
       const rx = ciContains(search)
-      and.push({ $or: [{ description: rx }, { txnId: rx }, { reference: rx }, { paidToName: rx }, { vendor: rx }] })
+      and.push({ $or: [{ description: rx }, { txnId: rx }, { reference: rx }, { paidToName: rx }, { vendor: rx }, ...await projectClauses(search)] })
     }
     if (and.length) filter.$and = and
 

@@ -19,6 +19,9 @@ import { Input, Textarea, NativeSelect, Field, inputClass } from '@/components/u
 import { usePermission } from '@/components/auth/Can'
 import ReviseSalaryModal from '@/components/admin/salary/ReviseSalaryModal'
 import { RevisionStatus, monthOptions, computeNewSalary, changeText, periodLabel } from '@/components/admin/salary/salaryUi'
+import ListFilters, { NoMatches, useListFilter } from '@/components/ui/ListFilters'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange, inRange } from '@/lib/dateRange'
 
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' }) : '—'
 
@@ -43,6 +46,7 @@ function Person({ e }) {
 function ApprovalsTab({ onCount }) {
   const [rows, setRows] = useState(null)
   const [can, setCan] = useState({})
+  const list = useListFilter(rows, { text: r => [r.employee?.name, r.employee?.employeeId, r.employee?.department, r.employee?.designation, r.typeLabel, r.effectiveLabel, r.reason, r.requestedBy?.name], date: r => r.createdAt })
   const [selected, setSelected] = useState(new Set())
   const [busy, setBusy] = useState(null)
 
@@ -56,7 +60,7 @@ function ApprovalsTab({ onCount }) {
   const decidable = (r) => can.approve && (r.employee?.userId !== can.userId || can.superAdmin)
 
   async function bulk(action) {
-    const ids = [...selected]
+    const ids = list.rows.filter(r => selected.has(r.id)).map(r => r.id)
     let note = null
     if (action === 'reject') {
       note = prompt('Why are these not approved? (optional)')
@@ -95,26 +99,30 @@ function ApprovalsTab({ onCount }) {
   if (!rows) return <LoadingSpinner className="py-16" />
   if (rows.length === 0) return <Card><EmptyState icon={Check} title="Nothing waiting for approval" description="Proposed increments and promotions show up here." /></Card>
 
-  const selectable = rows.filter(decidable)
+  // Only what is on screen can be approved: a row hidden by the filters is never decided with the rest.
+  const selectable = list.rows.filter(decidable)
   const allOn = selectable.length > 0 && selectable.every(r => selected.has(r.id))
-  const total = rows.filter(r => selected.has(r.id)).reduce((s, r) => s + r.change, 0)
+  const chosen = list.rows.filter(r => selected.has(r.id))
+  const total = chosen.reduce((s, r) => s + r.change, 0)
 
   return (
     <div className="space-y-3">
+      <ListFilters {...list.bar} placeholder="Employee, department or reason…" dateLabel="Proposed any day" />
       {can.approve && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="flex items-center gap-2 text-sm text-gray-700">
             <input type="checkbox" checked={allOn} onChange={e => setSelected(e.target.checked ? new Set(selectable.map(r => r.id)) : new Set())} className="size-4 rounded border-gray-300" />
-            Select all {selected.size > 0 && <span className="text-muted-foreground">· {selected.size} selected · <TkAmt value={total} /> a month in total</span>}
+            Select all {chosen.length > 0 && <span className="text-muted-foreground">· {chosen.length} selected · <TkAmt value={total} /> a month in total</span>}
           </label>
           <div className="flex gap-1.5">
-            <Button size="sm" disabled={!selected.size} onClick={() => bulk('approve')} loading={busy === 'approve'}>{busy !== 'approve' && <Check />} Approve selected</Button>
-            <Button size="sm" variant="outline" disabled={!selected.size} onClick={() => bulk('reject')} loading={busy === 'reject'}>{busy !== 'reject' && <X />} Not approve</Button>
+            <Button size="sm" disabled={!chosen.length} onClick={() => bulk('approve')} loading={busy === 'approve'}>{busy !== 'approve' && <Check />} Approve selected</Button>
+            <Button size="sm" variant="outline" disabled={!chosen.length} onClick={() => bulk('reject')} loading={busy === 'reject'}>{busy !== 'reject' && <X />} Not approve</Button>
           </div>
         </div>
       )}
       <Card className="divide-y divide-gray-100 overflow-hidden">
-        {rows.map(r => (
+        {list.rows.length === 0 && <NoMatches onClear={list.clear} />}
+        {list.rows.map(r => (
           <div key={r.id} className="flex flex-col gap-3 px-4 py-3.5 lg:flex-row lg:items-center">
             <div className="flex min-w-0 flex-1 items-start gap-3">
               {can.approve && (
@@ -261,9 +269,10 @@ function BulkProposeModal({ employees, canApprove, onClose, onDone }) {
 }
 
 function EmployeesTab({ canApprove, myUserId, superAdmin, onChanged }) {
-  const [rows, setRows] = useState(null)
+  const [all, setRows] = useState(null)
   const [search, setSearch] = useState('')
   const [department, setDepartment] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
   const [selected, setSelected] = useState(new Set())
   const [bulkOpen, setBulkOpen] = useState(false)
   const [revise, setRevise] = useState(null)
@@ -278,7 +287,8 @@ function EmployeesTab({ canApprove, myUserId, superAdmin, onChanged }) {
   }, [search, department])
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t) }, [load])
 
-  const departments = useMemo(() => [...new Set((rows ?? []).map(r => r.department).filter(Boolean))].sort(), [rows])
+  const rows = useMemo(() => all && all.filter(r => inRange(r.hireDate, range)), [all, range])
+  const departments = useMemo(() => [...new Set((all ?? []).map(r => r.department).filter(Boolean))].sort(), [all])
   const pickable = (r) => !r.pending
   const chosen = (rows ?? []).filter(r => selected.has(r.id))
 
@@ -296,6 +306,7 @@ function EmployeesTab({ canApprove, myUserId, superAdmin, onChanged }) {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name or employee ID" className={cn(inputClass, 'pl-8')} />
         </div>
+        <DateRange value={range} onChange={setRange} label="Joined any day" />
         <NativeSelect value={department} onChange={e => setDepartment(e.target.value)} className="sm:w-48">
           <option value="">All departments</option>
           {departments.map(d => <option key={d} value={d}>{d}</option>)}
@@ -368,26 +379,32 @@ function EmployeesTab({ canApprove, myUserId, superAdmin, onChanged }) {
 function HistoryTab() {
   const [status, setStatus] = useState('all')
   const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
   const [data, setData] = useState(null)
 
   useEffect(() => {
     setData(null)
-    api(`/api/salary-revisions?status=${status}&page=${page}&limit=50`)
+    const qs = addRange(new URLSearchParams({ status, page: String(page), limit: '50' }), range)
+    if (search.trim()) qs.set('search', search.trim())
+    api(`/api/salary-revisions?${qs}`)
       .then(setData)
       .catch(err => { toast.error(err.message); setData({ data: [], meta: { pages: 1 } }) })
-  }, [status, page])
+  }, [status, page, search, range])
 
   return (
     <div className="space-y-3">
-      <NativeSelect value={status} onChange={e => { setStatus(e.target.value); setPage(1) }} className="w-56">
+      <ListFilters search={search} onSearch={v => { setSearch(v); setPage(1) }} range={range} onRange={r => { setRange(r); setPage(1) }} debounceMs={300} placeholder="Name or employee ID…" dateLabel="Proposed any day">
+      <NativeSelect value={status} onChange={e => { setStatus(e.target.value); setPage(1) }} className="w-full sm:w-56">
         <option value="all">All changes</option>
         <option value="APPROVED">Approved</option>
         <option value="PENDING">Waiting for approval</option>
         <option value="REJECTED">Not approved</option>
         <option value="CANCELLED">Cancelled</option>
       </NativeSelect>
+      </ListFilters>
       {!data ? <LoadingSpinner className="py-16" /> : data.data.length === 0 ? (
-        <Card><EmptyState icon={TrendingUp} title="No salary changes yet" /></Card>
+        <Card><EmptyState icon={TrendingUp} title={status !== 'all' || search || range.from || range.to ? 'No results' : 'No salary changes yet'} /></Card>
       ) : (
         <Card className="divide-y divide-gray-100 overflow-hidden">
           {data.data.map(r => (

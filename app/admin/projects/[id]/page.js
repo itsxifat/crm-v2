@@ -9,7 +9,7 @@ import {
   Pencil, Trash2, Plus, CheckCircle2, Circle,
   Loader2, X, CreditCard, Clock, Calendar,
   ChevronRight, Check, FileText,
-  BookOpen, MessageSquare, Send, Layers, TrendingDown, Users, Receipt,
+  BookOpen, MessageSquare, Send, Layers, TrendingDown, Users, Receipt, LifeBuoy,
 } from 'lucide-react'
 import { STATUS_META } from '@/lib/ventures'
 import { projectVentureIds, ventureUnit, ventureLabelOf, unitSharesLabel } from '@/lib/units'
@@ -42,6 +42,7 @@ import { allowedStatusTransitions, canRenewProject } from '@/lib/projectStatus'
 import { canDo } from '@/lib/rbac'
 import ProjectFilesCard from '@/components/admin/projects/ProjectFilesCard'
 import TeamMembersField, { teamFromProject } from '@/components/admin/projects/TeamMembersField'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -1290,6 +1291,9 @@ export default function ProjectDetailPage() {
               Change status
             </Button>
           </>)}
+          <Button variant="outline" size="sm" href={`/admin/support?${new URLSearchParams({ projectId: id, name: project.name })}`}>
+            <LifeBuoy /> Tickets
+          </Button>
           {canViewFinancials && (
             <Button variant="outline" size="sm" href={invoiceHref}>
               <FileText /> New invoice
@@ -1558,54 +1562,56 @@ export default function ProjectDetailPage() {
               action={<Button variant="outline" size="sm" onClick={() => setTaskModal(true)}><Plus /> New task</Button>}
             />
           ) : (
-            <div className="divide-y divide-gray-100">
-              {project.tasks.map(t => {
-                const isDone = t.status === 'COMPLETED'
-                return (
-                  <div key={t.id ?? t._id} className="group flex items-start gap-3 px-5 py-3.5 transition-colors hover:bg-gray-50/70">
-                    <button onClick={() => handleToggleTask(t)} className="mt-0.5 shrink-0" aria-label={isDone ? 'Mark as to do' : 'Mark as completed'}>
-                      {isDone
-                        ? <CheckCircle2 className="size-[18px] text-emerald-600" />
-                        : <Circle className="size-[18px] text-gray-300 transition-colors group-hover:text-gray-400" />
-                      }
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <p className={cn('text-sm', isDone ? 'text-gray-400 line-through' : 'font-medium text-gray-900')}>
-                          {t.title}
-                        </p>
-                        <div className="flex items-center gap-1.5">
-                          <span className={`size-1.5 shrink-0 rounded-full ${TASK_STATUS_DOT[t.status] ?? 'bg-gray-400'}`} />
-                          <span className="text-xs text-muted-foreground">{humanize(t.status)}</span>
+            <FilteredList rows={project.tasks} text={t => [t.title, t.description, t.status, t.priority, t.assignedTo?.userId?.name ?? t.assignedTo?.name]} date={t => t.dueDate} placeholder="Task or person…" dateLabel="Due any day">{shown => (
+              <div className="divide-y divide-gray-100">
+                {shown.map(t => {
+                  const isDone = t.status === 'COMPLETED'
+                  return (
+                    <div key={t.id ?? t._id} className="group flex items-start gap-3 px-5 py-3.5 transition-colors hover:bg-gray-50/70">
+                      <button onClick={() => handleToggleTask(t)} className="mt-0.5 shrink-0" aria-label={isDone ? 'Mark as to do' : 'Mark as completed'}>
+                        {isDone
+                          ? <CheckCircle2 className="size-[18px] text-emerald-600" />
+                          : <Circle className="size-[18px] text-gray-300 transition-colors group-hover:text-gray-400" />
+                        }
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <p className={cn('text-sm', isDone ? 'text-gray-400 line-through' : 'font-medium text-gray-900')}>
+                            {t.title}
+                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <span className={`size-1.5 shrink-0 rounded-full ${TASK_STATUS_DOT[t.status] ?? 'bg-gray-400'}`} />
+                            <span className="text-xs text-muted-foreground">{humanize(t.status)}</span>
+                          </div>
+                          {t.priority && t.priority !== 'MEDIUM' && (
+                            <span className="text-xs text-muted-foreground">{humanize(t.priority)}</span>
+                          )}
                         </div>
-                        {t.priority && t.priority !== 'MEDIUM' && (
-                          <span className="text-xs text-muted-foreground">{humanize(t.priority)}</span>
+                        {t.description && <p className="mt-0.5 truncate text-xs text-muted-foreground">{t.description}</p>}
+                        {t.dueDate && (
+                          <div className="mt-1.5 flex items-center gap-1">
+                            <Calendar className="size-3.5 text-gray-400" />
+                            <span className={`text-xs ${isPastDay(t.dueDate) && !isDone && t.status !== 'CANCELLED' ? 'font-medium text-red-600' : 'text-muted-foreground'}`}>
+                              {fmtDate(t.dueDate)}
+                            </span>
+                          </div>
                         )}
                       </div>
-                      {t.description && <p className="mt-0.5 truncate text-xs text-muted-foreground">{t.description}</p>}
-                      {t.dueDate && (
-                        <div className="mt-1.5 flex items-center gap-1">
-                          <Calendar className="size-3.5 text-gray-400" />
-                          <span className={`text-xs ${isPastDay(t.dueDate) && !isDone && t.status !== 'CANCELLED' ? 'font-medium text-red-600' : 'text-muted-foreground'}`}>
-                            {fmtDate(t.dueDate)}
-                          </span>
-                        </div>
-                      )}
+                      <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
+                        <Button variant="ghost" size="icon-sm" aria-label="Edit task" className="text-gray-400"
+                          onClick={() => { setEditingTask(t); setTaskModal(true) }}>
+                          <Pencil />
+                        </Button>
+                        <Button variant="ghost" size="icon-sm" aria-label="Delete task" className="text-gray-400 hover:bg-red-50 hover:text-red-600"
+                          onClick={() => handleDeleteTask(t.id ?? t._id)}>
+                          <Trash2 />
+                        </Button>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
-                      <Button variant="ghost" size="icon-sm" aria-label="Edit task" className="text-gray-400"
-                        onClick={() => { setEditingTask(t); setTaskModal(true) }}>
-                        <Pencil />
-                      </Button>
-                      <Button variant="ghost" size="icon-sm" aria-label="Delete task" className="text-gray-400 hover:bg-red-50 hover:text-red-600"
-                        onClick={() => handleDeleteTask(t.id ?? t._id)}>
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
+                  )
+                })}
+              </div>
+            )}</FilteredList>
           )}
         </Card>
       )}
@@ -1667,50 +1673,52 @@ export default function ProjectDetailPage() {
             ) : invoices.length === 0 ? (
               <EmptyState icon={FileText} title="No invoices yet" />
             ) : (
-              <Table className="min-w-[720px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Invoice no</TableHead>
-                    <TableHead>Issued</TableHead>
-                    <TableHead>Due date</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="text-right">Paid</TableHead>
-                    <TableHead className="text-right">Due</TableHead>
-                    <TableHead className="w-10" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {invoices.map(inv => (
-                    <TableRow key={inv.id} onClick={() => router.push(`/admin/invoices/${inv.id}`)}
-                      className="cursor-pointer">
-                      <TableCell className="whitespace-nowrap font-mono text-[13px] font-medium text-gray-900">{inv.invoiceNumber}</TableCell>
-                      <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(inv.issueDate)}</TableCell>
-                      <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(inv.dueDate)}</TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        <Badge status={inv.status} dot />
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-right font-medium tabular-nums text-gray-900">{fmt(inv.total)}</TableCell>
-                      <TableCell className="whitespace-nowrap text-right tabular-nums text-emerald-600">{fmt(inv.paidAmount)}</TableCell>
-                      <TableCell className={`whitespace-nowrap text-right font-medium tabular-nums ${inv.due > 0.01 ? 'text-red-600' : 'text-emerald-600'}`}>{fmt(inv.due)}</TableCell>
-                      <TableCell className="text-right">
-                        <ChevronRight className="inline size-4 text-gray-300" />
-                      </TableCell>
+              <FilteredList rows={invoices} text={i => [i.invoiceNumber, i.status, i.total]} date={i => i.issueDate} placeholder="Invoice number…" dateLabel="Issued any day">{shown => (
+                <Table className="min-w-[720px]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Invoice no</TableHead>
+                      <TableHead>Issued</TableHead>
+                      <TableHead>Due date</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead className="text-right">Paid</TableHead>
+                      <TableHead className="text-right">Due</TableHead>
+                      <TableHead className="w-10" />
                     </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={4} className="text-[13px] font-medium text-gray-600">
-                      Total ({invoiceSummary?.invoiceCount ?? 0} billable)
-                    </TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums text-gray-900">{fmt(invoiceSummary?.total)}</TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums text-emerald-600">{fmt(invoiceSummary?.paidAmount)}</TableCell>
-                    <TableCell className={`text-right font-semibold tabular-nums ${(invoiceSummary?.due ?? 0) > 0.01 ? 'text-red-600' : 'text-emerald-600'}`}>{fmt(invoiceSummary?.due)}</TableCell>
-                    <TableCell />
-                  </TableRow>
-                </TableFooter>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {shown.map(inv => (
+                      <TableRow key={inv.id} onClick={() => router.push(`/admin/invoices/${inv.id}`)}
+                        className="cursor-pointer">
+                        <TableCell className="whitespace-nowrap font-mono text-[13px] font-medium text-gray-900">{inv.invoiceNumber}</TableCell>
+                        <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(inv.issueDate)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(inv.dueDate)}</TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <Badge status={inv.status} dot />
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-right font-medium tabular-nums text-gray-900">{fmt(inv.total)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right tabular-nums text-emerald-600">{fmt(inv.paidAmount)}</TableCell>
+                        <TableCell className={`whitespace-nowrap text-right font-medium tabular-nums ${inv.due > 0.01 ? 'text-red-600' : 'text-emerald-600'}`}>{fmt(inv.due)}</TableCell>
+                        <TableCell className="text-right">
+                          <ChevronRight className="inline size-4 text-gray-300" />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={4} className="text-[13px] font-medium text-gray-600">
+                        Total ({invoiceSummary?.invoiceCount ?? 0} billable)
+                      </TableCell>
+                      <TableCell className="text-right font-semibold tabular-nums text-gray-900">{fmt(invoiceSummary?.total)}</TableCell>
+                      <TableCell className="text-right font-semibold tabular-nums text-emerald-600">{fmt(invoiceSummary?.paidAmount)}</TableCell>
+                      <TableCell className={`text-right font-semibold tabular-nums ${(invoiceSummary?.due ?? 0) > 0.01 ? 'text-red-600' : 'text-emerald-600'}`}>{fmt(invoiceSummary?.due)}</TableCell>
+                      <TableCell />
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              )}</FilteredList>
             )}
           </Card>
         </div>
@@ -1730,80 +1738,82 @@ export default function ProjectDetailPage() {
           {(project.expenses?.length ?? 0) === 0 ? (
             <EmptyState icon={TrendingDown} title="No expenses yet" />
           ) : (
-            <Table className="min-w-[560px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {project.expenses.map(e => (
-                  <TableRow key={e.id ?? e._id}>
-                    <TableCell className="font-medium text-gray-900">
-                      {e.title}
-                      {e.submittedBy?.name && (
-                        <p className="mt-0.5 text-xs font-normal text-muted-foreground">
-                          {e.origin === 'REIMBURSEMENT' ? 'Own expense of' : 'Added by'} {e.submittedBy.name}
-                        </p>
-                      )}
-                      {/* Which venture carries it — shown when the project has several, or the cost is split. */}
-                      {(ventureNames.length > 1 || e.unitSplits?.length > 1) && e.unit && (
-                        <p className="mt-0.5 text-xs font-normal text-muted-foreground">{unitSharesLabel(e, config ?? {}, { money: n => fmtMoney(n, e.currency) })}</p>
-                      )}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {e.category}{e.subcategory ? ` / ${e.subcategory}` : ''}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums text-gray-900">
-                      {fmtMoney(e.amount, e.currency)}
-                      {(e.currency || 'BDT') !== 'BDT' && e.amountBDT != null && (
-                        <p className="text-xs text-muted-foreground">≈ {fmtMoney(e.amountBDT, 'BDT')}</p>
-                      )}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {fmtDate(e.date)}
-                      {/* The ledger (and the bank) date it on the day it was paid. */}
-                      {e.paidAt && fmtDate(e.paidAt) !== fmtDate(e.date) && (
-                        <p className="text-xs">Paid {fmtDate(e.paidAt)}</p>
-                      )}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <Badge variant={EXPENSE_STATUS_BADGE[e.status] ?? 'warning'} dot>{humanize(e.status)}</Badge>
-                    </TableCell>
-                    <TableCell className="py-2">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {e.invoiceUrl && <DocPreview url={e.invoiceUrl} compact />}
-                        {(e.status === 'PAID' || e.status === 'AUTHORIZED') && (
-                          <a href={`/api/expenses/${e.id ?? e._id}/voucher`} target="_blank" rel="noreferrer"
-                            className={buttonVariants({ variant: 'outline', size: 'xs' })}>
-                            Invoice
-                          </a>
-                        )}
-                        {e.status === 'PENDING' && (
-                          <>
-                            <Link href="/admin/accounts?tab=requests"
-                              className={buttonVariants({ variant: 'default', size: 'xs' })}>
-                              Record payment
-                            </Link>
-                            <Button variant="outline" size="xs"
-                              onClick={() => handleExpenseAction(e.id ?? e._id, 'reject')}
-                              disabled={processingExpense === (e.id ?? e._id)}
-                              className="text-red-600 hover:bg-red-50 hover:text-red-700">
-                              Reject
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    </TableCell>
+            <FilteredList rows={project.expenses} text={e => [e.title, e.expenseId, e.category, e.subcategory, e.paidToName, e.submittedBy?.name, e.status]} date={e => e.date} placeholder="Title, category or person…" dateLabel="Any day">{shown => (
+              <Table className="min-w-[560px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Title</TableHead>
+                    <TableHead>Category</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead />
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {shown.map(e => (
+                    <TableRow key={e.id ?? e._id}>
+                      <TableCell className="font-medium text-gray-900">
+                        {e.title}
+                        {e.submittedBy?.name && (
+                          <p className="mt-0.5 text-xs font-normal text-muted-foreground">
+                            {e.origin === 'REIMBURSEMENT' ? 'Own expense of' : 'Added by'} {e.submittedBy.name}
+                          </p>
+                        )}
+                        {/* Which venture carries it — shown when the project has several, or the cost is split. */}
+                        {(ventureNames.length > 1 || e.unitSplits?.length > 1) && e.unit && (
+                          <p className="mt-0.5 text-xs font-normal text-muted-foreground">{unitSharesLabel(e, config ?? {}, { money: n => fmtMoney(n, e.currency) })}</p>
+                        )}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">
+                        {e.category}{e.subcategory ? ` / ${e.subcategory}` : ''}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-right tabular-nums text-gray-900">
+                        {fmtMoney(e.amount, e.currency)}
+                        {(e.currency || 'BDT') !== 'BDT' && e.amountBDT != null && (
+                          <p className="text-xs text-muted-foreground">≈ {fmtMoney(e.amountBDT, 'BDT')}</p>
+                        )}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">
+                        {fmtDate(e.date)}
+                        {/* The ledger (and the bank) date it on the day it was paid. */}
+                        {e.paidAt && fmtDate(e.paidAt) !== fmtDate(e.date) && (
+                          <p className="text-xs">Paid {fmtDate(e.paidAt)}</p>
+                        )}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <Badge variant={EXPENSE_STATUS_BADGE[e.status] ?? 'warning'} dot>{humanize(e.status)}</Badge>
+                      </TableCell>
+                      <TableCell className="py-2">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {e.invoiceUrl && <DocPreview url={e.invoiceUrl} compact />}
+                          {(e.status === 'PAID' || e.status === 'AUTHORIZED') && (
+                            <a href={`/api/expenses/${e.id ?? e._id}/voucher`} target="_blank" rel="noreferrer"
+                              className={buttonVariants({ variant: 'outline', size: 'xs' })}>
+                              Invoice
+                            </a>
+                          )}
+                          {e.status === 'PENDING' && (
+                            <>
+                              <Link href="/admin/accounts?tab=requests"
+                                className={buttonVariants({ variant: 'default', size: 'xs' })}>
+                                Record payment
+                              </Link>
+                              <Button variant="outline" size="xs"
+                                onClick={() => handleExpenseAction(e.id ?? e._id, 'reject')}
+                                disabled={processingExpense === (e.id ?? e._id)}
+                                className="text-red-600 hover:bg-red-50 hover:text-red-700">
+                                Reject
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}</FilteredList>
           )}
         </Card>
       )}
@@ -1826,48 +1836,50 @@ export default function ProjectDetailPage() {
           ) : payments.length === 0 ? (
             <EmptyState icon={CreditCard} title="No payments yet" />
           ) : (
-            <Table className="min-w-[540px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Description</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead>Method</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Proof</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {payments.map(p => (
-                  <TableRow key={p.id}>
-                    <TableCell className="text-gray-900">{p.description || '—'}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums text-gray-900">
-                      {p.currency && p.currency !== 'BDT' ? p.currency : 'BDT'} {Number(p.amount).toLocaleString()}
-                      {(numOr0(p.vdsAmount) > 0 || numOr0(p.tdsAmount) > 0) && (
-                        <span className="block text-[11px] text-muted-foreground">
-                          {numOr0(p.vdsAmount) > 0 ? `+ VDS ${numOr0(p.vdsAmount).toLocaleString()}` : ''}
-                          {numOr0(p.vdsAmount) > 0 && numOr0(p.tdsAmount) > 0 ? ' · ' : ''}
-                          {numOr0(p.tdsAmount) > 0 ? `+ TDS ${numOr0(p.tdsAmount).toLocaleString()}` : ''}
-                        </span>
-                      )}
-                      {p.accountId?.name && <span className="block text-[11px] text-muted-foreground">into {p.accountId.name}</span>}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">{fmtMethod(p.paymentMethod)}</TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(p.paymentDate)}</TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <span title={p.status === 'REVERSED' && p.reversalReason ? `Reversed: ${p.reversalReason}` : undefined}>
-                        <Badge variant={PAYMENT_STATUS_BADGE[p.status] ?? 'warning'} dot>
-                          {({ PENDING_CONFIRMATION: 'Pending', CONFIRMED: 'Confirmed', REJECTED: 'Rejected', REVERSING: 'Reversing…', REVERSED: 'Reversed' })[p.status] ?? p.status}
-                        </Badge>
-                      </span>
-                    </TableCell>
-                    <TableCell className="py-2">
-                      {p.receiptUrl ? <DocPreview url={p.receiptUrl} compact /> : '—'}
-                    </TableCell>
+            <FilteredList rows={payments} text={p => [p.description, fmtMethod(p.paymentMethod), p.accountId?.name, p.status, p.amount]} date={p => p.paymentDate} placeholder="Description or method…" dateLabel="Any day">{shown => (
+              <Table className="min-w-[540px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Description</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                    <TableHead>Method</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Proof</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {shown.map(p => (
+                    <TableRow key={p.id}>
+                      <TableCell className="text-gray-900">{p.description || '—'}</TableCell>
+                      <TableCell className="whitespace-nowrap text-right tabular-nums text-gray-900">
+                        {p.currency && p.currency !== 'BDT' ? p.currency : 'BDT'} {Number(p.amount).toLocaleString()}
+                        {(numOr0(p.vdsAmount) > 0 || numOr0(p.tdsAmount) > 0) && (
+                          <span className="block text-[11px] text-muted-foreground">
+                            {numOr0(p.vdsAmount) > 0 ? `+ VDS ${numOr0(p.vdsAmount).toLocaleString()}` : ''}
+                            {numOr0(p.vdsAmount) > 0 && numOr0(p.tdsAmount) > 0 ? ' · ' : ''}
+                            {numOr0(p.tdsAmount) > 0 ? `+ TDS ${numOr0(p.tdsAmount).toLocaleString()}` : ''}
+                          </span>
+                        )}
+                        {p.accountId?.name && <span className="block text-[11px] text-muted-foreground">into {p.accountId.name}</span>}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">{fmtMethod(p.paymentMethod)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(p.paymentDate)}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <span title={p.status === 'REVERSED' && p.reversalReason ? `Reversed: ${p.reversalReason}` : undefined}>
+                          <Badge variant={PAYMENT_STATUS_BADGE[p.status] ?? 'warning'} dot>
+                            {({ PENDING_CONFIRMATION: 'Pending', CONFIRMED: 'Confirmed', REJECTED: 'Rejected', REVERSING: 'Reversing…', REVERSED: 'Reversed' })[p.status] ?? p.status}
+                          </Badge>
+                        </span>
+                      </TableCell>
+                      <TableCell className="py-2">
+                        {p.receiptUrl ? <DocPreview url={p.receiptUrl} compact /> : '—'}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}</FilteredList>
           )}
           {payments.some(p => p.status === 'PENDING_CONFIRMATION') && (
             <div className="border-t border-gray-100 px-5 py-3">
@@ -1886,28 +1898,30 @@ export default function ProjectDetailPage() {
           {(project.renewals?.length ?? 0) === 0 ? (
             <EmptyState icon={Clock} title="No renewals yet" />
           ) : (
-            <Table className="min-w-[420px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Period</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Notes</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {project.renewals.map(r => (
-                  <TableRow key={r.id ?? r._id}>
-                    <TableCell className="whitespace-nowrap text-gray-900">{fmtDate(r.periodStart)} – {fmtDate(r.periodEnd)}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums text-gray-900">BDT {Number(r.billingAmount).toLocaleString()}</TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <Badge variant="primary" dot>{humanize(r.status)}</Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">{r.notes ?? '—'}</TableCell>
+            <FilteredList rows={project.renewals} text={r => [r.notes, r.status, fmtDate(r.periodStart), fmtDate(r.periodEnd)]} date={r => r.periodStart} placeholder="Notes or period…" dateLabel="Starting any day">{shown => (
+              <Table className="min-w-[420px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Period</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Notes</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {shown.map(r => (
+                    <TableRow key={r.id ?? r._id}>
+                      <TableCell className="whitespace-nowrap text-gray-900">{fmtDate(r.periodStart)} – {fmtDate(r.periodEnd)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-right tabular-nums text-gray-900">BDT {Number(r.billingAmount).toLocaleString()}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <Badge variant="primary" dot>{humanize(r.status)}</Badge>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">{r.notes ?? '—'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}</FilteredList>
           )}
         </Card>
       )}
@@ -1942,97 +1956,99 @@ export default function ProjectDetailPage() {
             {freelancerOnlyAssignments.length === 0 ? (
               <EmptyState icon={Users} title="No freelancers assigned yet" />
             ) : (
-              <Table className="min-w-[640px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Freelancer</TableHead>
-                    <TableHead className="text-right">Payment</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Payment status</TableHead>
-                    <TableHead>Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {freelancerOnlyAssignments.map(a => {
-                    const name   = a.freelancerId?.userId?.name ?? 'Unknown'
-                    const email  = a.freelancerId?.userId?.email ?? ''
-                    const avatar = a.freelancerId?.userId?.avatar
-                    const aId    = a.id ?? a._id
-                    return (
-                      <TableRow key={aId}>
-                        <TableCell>
-                          <div className="flex items-center gap-2.5">
-                            {avatar ? (
-                              <Image src={avatar} alt="" width={28} height={28} className="size-7 shrink-0 rounded-full object-cover" />
-                            ) : (
-                              <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-medium text-gray-600">
-                                {name[0]?.toUpperCase()}
+              <FilteredList rows={freelancerOnlyAssignments} text={a => [a.freelancerId?.userId?.name, a.freelancerId?.userId?.email, a.status, a.paymentStatus]} date={a => a.createdAt} placeholder="Freelancer…" dateLabel="Assigned any day">{shown => (
+                <Table className="min-w-[640px]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Freelancer</TableHead>
+                      <TableHead className="text-right">Payment</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Payment status</TableHead>
+                      <TableHead>Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {shown.map(a => {
+                      const name   = a.freelancerId?.userId?.name ?? 'Unknown'
+                      const email  = a.freelancerId?.userId?.email ?? ''
+                      const avatar = a.freelancerId?.userId?.avatar
+                      const aId    = a.id ?? a._id
+                      return (
+                        <TableRow key={aId}>
+                          <TableCell>
+                            <div className="flex items-center gap-2.5">
+                              {avatar ? (
+                                <Image src={avatar} alt="" width={28} height={28} className="size-7 shrink-0 rounded-full object-cover" />
+                              ) : (
+                                <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-medium text-gray-600">
+                                  {name[0]?.toUpperCase()}
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p className="font-medium text-gray-900">{name}</p>
+                                {email && <p className="text-xs text-muted-foreground">{email}</p>}
                               </div>
-                            )}
-                            <div className="min-w-0">
-                              <p className="font-medium text-gray-900">{name}</p>
-                              {email && <p className="text-xs text-muted-foreground">{email}</p>}
                             </div>
-                          </div>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-right font-medium tabular-nums text-gray-900">
-                          {fmtMoney(a.paymentAmount, a.currency)}
-                          {(a.currency || 'BDT') !== 'BDT' && a.amountBDT != null && (
-                            <p className="text-xs font-normal text-muted-foreground">≈ {fmtMoney(a.amountBDT, 'BDT')}</p>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={ASSIGN_STATUS_BADGE[a.status] ?? 'default'}>{humanize(a.status)}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1.5">
-                            {/* Payment Status — dropdown for admin when PENDING and the work is delivered */}
-                            {canManageAssignments && a.paymentStatus === 'PENDING' && a.status === 'COMPLETED' ? (
-                              <NativeSelect
-                                value={a.paymentStatus}
-                                disabled={requestingPayment === aId}
-                                onChange={e => { if (e.target.value === 'PAYMENT_REQUESTED') handleRequestPayment(aId) }}
-                                className="h-8 w-auto text-xs"
-                              >
-                                <option value="PENDING">Pending</option>
-                                <option value="PAYMENT_REQUESTED">Request payment</option>
-                              </NativeSelect>
-                            ) : (
-                              <Badge variant={PAY_STATUS_BADGE[a.paymentStatus] ?? 'default'}>
-                                {a.paymentStatus === 'PAYMENT_REQUESTED' ? 'Payment requested' : (humanize(a.paymentStatus) || 'Pending')}
-                              </Badge>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right font-medium tabular-nums text-gray-900">
+                            {fmtMoney(a.paymentAmount, a.currency)}
+                            {(a.currency || 'BDT') !== 'BDT' && a.amountBDT != null && (
+                              <p className="text-xs font-normal text-muted-foreground">≈ {fmtMoney(a.amountBDT, 'BDT')}</p>
                             )}
-                            {requestingPayment === aId && <Loader2 className="size-3.5 animate-spin text-gray-400" />}
-                          </div>
-                        </TableCell>
-                        <TableCell className="py-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {a.status === 'IN_PROGRESS' && (
-                              <Button variant="outline" size="xs" onClick={() => handleCompleteAssignment(aId)}>
-                                <CheckCircle2 /> Mark complete
-                              </Button>
-                            )}
-                            {isAdmin && (
-                              <>
-                                <Button variant="outline" size="xs"
-                                  onClick={() => setEditAssignment({ id: aId, paymentAmount: a.paymentAmount ?? '', currency: a.currency || 'BDT', amountBDT: a.amountBDT ?? '', paymentNotes: a.paymentNotes ?? '', status: a.status })}>
-                                  <Pencil /> Edit
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={ASSIGN_STATUS_BADGE[a.status] ?? 'default'}>{humanize(a.status)}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1.5">
+                              {/* Payment Status — dropdown for admin when PENDING and the work is delivered */}
+                              {canManageAssignments && a.paymentStatus === 'PENDING' && a.status === 'COMPLETED' ? (
+                                <NativeSelect
+                                  value={a.paymentStatus}
+                                  disabled={requestingPayment === aId}
+                                  onChange={e => { if (e.target.value === 'PAYMENT_REQUESTED') handleRequestPayment(aId) }}
+                                  className="h-8 w-auto text-xs"
+                                >
+                                  <option value="PENDING">Pending</option>
+                                  <option value="PAYMENT_REQUESTED">Request payment</option>
+                                </NativeSelect>
+                              ) : (
+                                <Badge variant={PAY_STATUS_BADGE[a.paymentStatus] ?? 'default'}>
+                                  {a.paymentStatus === 'PAYMENT_REQUESTED' ? 'Payment requested' : (humanize(a.paymentStatus) || 'Pending')}
+                                </Badge>
+                              )}
+                              {requestingPayment === aId && <Loader2 className="size-3.5 animate-spin text-gray-400" />}
+                            </div>
+                          </TableCell>
+                          <TableCell className="py-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {a.status === 'IN_PROGRESS' && (
+                                <Button variant="outline" size="xs" onClick={() => handleCompleteAssignment(aId)}>
+                                  <CheckCircle2 /> Mark complete
                                 </Button>
-                                <Button variant="ghost" size="icon-xs" aria-label="Delete assignment"
-                                  onClick={() => handleDeleteAssignment(aId)}
-                                  disabled={deletingAssign === aId}
-                                  className="text-gray-400 hover:bg-red-50 hover:text-red-600">
-                                  {deletingAssign === aId ? <Loader2 className="animate-spin" /> : <Trash2 />}
-                                </Button>
-                              </>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
+                              )}
+                              {isAdmin && (
+                                <>
+                                  <Button variant="outline" size="xs"
+                                    onClick={() => setEditAssignment({ id: aId, paymentAmount: a.paymentAmount ?? '', currency: a.currency || 'BDT', amountBDT: a.amountBDT ?? '', paymentNotes: a.paymentNotes ?? '', status: a.status })}>
+                                    <Pencil /> Edit
+                                  </Button>
+                                  <Button variant="ghost" size="icon-xs" aria-label="Delete assignment"
+                                    onClick={() => handleDeleteAssignment(aId)}
+                                    disabled={deletingAssign === aId}
+                                    className="text-gray-400 hover:bg-red-50 hover:text-red-600">
+                                    {deletingAssign === aId ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              )}</FilteredList>
             )}
 
             {/* Assign Freelancer Modal */}
@@ -2175,91 +2191,93 @@ export default function ProjectDetailPage() {
             {agencyAssignments.length === 0 ? (
               <EmptyState icon={Users} title="No agencies assigned yet" />
             ) : (
-              <Table className="min-w-[640px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Agency</TableHead>
-                    <TableHead className="text-right">Payment</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Payment status</TableHead>
-                    <TableHead>Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {agencyAssignments.map(a => {
-                    const agencyName = a.freelancerId?.agencyInfo?.agencyName ?? a.freelancerId?.userId?.name ?? 'Unknown'
-                    const email      = a.freelancerId?.userId?.email ?? ''
-                    const aId        = a.id ?? a._id
-                    return (
-                      <TableRow key={aId}>
-                        <TableCell>
-                          <div className="flex items-center gap-2.5">
-                            <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-medium text-gray-600">
-                              {agencyName[0]?.toUpperCase()}
+              <FilteredList rows={agencyAssignments} text={a => [a.freelancerId?.agencyInfo?.agencyName, a.freelancerId?.userId?.name, a.status, a.paymentStatus]} date={a => a.createdAt} placeholder="Agency…" dateLabel="Assigned any day">{shown => (
+                <Table className="min-w-[640px]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Agency</TableHead>
+                      <TableHead className="text-right">Payment</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Payment status</TableHead>
+                      <TableHead>Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {shown.map(a => {
+                      const agencyName = a.freelancerId?.agencyInfo?.agencyName ?? a.freelancerId?.userId?.name ?? 'Unknown'
+                      const email      = a.freelancerId?.userId?.email ?? ''
+                      const aId        = a.id ?? a._id
+                      return (
+                        <TableRow key={aId}>
+                          <TableCell>
+                            <div className="flex items-center gap-2.5">
+                              <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-medium text-gray-600">
+                                {agencyName[0]?.toUpperCase()}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-medium text-gray-900">{agencyName}</p>
+                                {email && <p className="text-xs text-muted-foreground">{email}</p>}
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <p className="font-medium text-gray-900">{agencyName}</p>
-                              {email && <p className="text-xs text-muted-foreground">{email}</p>}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right font-medium tabular-nums text-gray-900">
+                            {fmtMoney(a.paymentAmount, a.currency)}
+                            {(a.currency || 'BDT') !== 'BDT' && a.amountBDT != null && (
+                              <p className="text-xs font-normal text-muted-foreground">≈ {fmtMoney(a.amountBDT, 'BDT')}</p>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={ASSIGN_STATUS_BADGE[a.status] ?? 'default'}>{humanize(a.status)}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1.5">
+                              {canManageAssignments && a.paymentStatus === 'PENDING' && a.status === 'COMPLETED' ? (
+                                <NativeSelect
+                                  value={a.paymentStatus}
+                                  disabled={requestingPayment === aId}
+                                  onChange={e => { if (e.target.value === 'PAYMENT_REQUESTED') handleRequestPayment(aId) }}
+                                  className="h-8 w-auto text-xs"
+                                >
+                                  <option value="PENDING">Pending</option>
+                                  <option value="PAYMENT_REQUESTED">Request payment</option>
+                                </NativeSelect>
+                              ) : (
+                                <Badge variant={PAY_STATUS_BADGE[a.paymentStatus] ?? 'default'}>
+                                  {a.paymentStatus === 'PAYMENT_REQUESTED' ? 'Payment requested' : (humanize(a.paymentStatus) || 'Pending')}
+                                </Badge>
+                              )}
+                              {requestingPayment === aId && <Loader2 className="size-3.5 animate-spin text-gray-400" />}
                             </div>
-                          </div>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-right font-medium tabular-nums text-gray-900">
-                          {fmtMoney(a.paymentAmount, a.currency)}
-                          {(a.currency || 'BDT') !== 'BDT' && a.amountBDT != null && (
-                            <p className="text-xs font-normal text-muted-foreground">≈ {fmtMoney(a.amountBDT, 'BDT')}</p>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={ASSIGN_STATUS_BADGE[a.status] ?? 'default'}>{humanize(a.status)}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1.5">
-                            {canManageAssignments && a.paymentStatus === 'PENDING' && a.status === 'COMPLETED' ? (
-                              <NativeSelect
-                                value={a.paymentStatus}
-                                disabled={requestingPayment === aId}
-                                onChange={e => { if (e.target.value === 'PAYMENT_REQUESTED') handleRequestPayment(aId) }}
-                                className="h-8 w-auto text-xs"
-                              >
-                                <option value="PENDING">Pending</option>
-                                <option value="PAYMENT_REQUESTED">Request payment</option>
-                              </NativeSelect>
-                            ) : (
-                              <Badge variant={PAY_STATUS_BADGE[a.paymentStatus] ?? 'default'}>
-                                {a.paymentStatus === 'PAYMENT_REQUESTED' ? 'Payment requested' : (humanize(a.paymentStatus) || 'Pending')}
-                              </Badge>
-                            )}
-                            {requestingPayment === aId && <Loader2 className="size-3.5 animate-spin text-gray-400" />}
-                          </div>
-                        </TableCell>
-                        <TableCell className="py-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {a.status === 'IN_PROGRESS' && (
-                              <Button variant="outline" size="xs" onClick={() => handleCompleteAssignment(aId)}>
-                                <CheckCircle2 /> Mark complete
-                              </Button>
-                            )}
-                            {isAdmin && (
-                              <>
-                                <Button variant="outline" size="xs"
-                                  onClick={() => setEditAssignment({ id: aId, paymentAmount: a.paymentAmount ?? '', currency: a.currency || 'BDT', amountBDT: a.amountBDT ?? '', paymentNotes: a.paymentNotes ?? '', status: a.status })}>
-                                  <Pencil /> Edit
+                          </TableCell>
+                          <TableCell className="py-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {a.status === 'IN_PROGRESS' && (
+                                <Button variant="outline" size="xs" onClick={() => handleCompleteAssignment(aId)}>
+                                  <CheckCircle2 /> Mark complete
                                 </Button>
-                                <Button variant="ghost" size="icon-xs" aria-label="Delete assignment"
-                                  onClick={() => handleDeleteAssignment(aId)}
-                                  disabled={deletingAssign === aId}
-                                  className="text-gray-400 hover:bg-red-50 hover:text-red-600">
-                                  {deletingAssign === aId ? <Loader2 className="animate-spin" /> : <Trash2 />}
-                                </Button>
-                              </>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
+                              )}
+                              {isAdmin && (
+                                <>
+                                  <Button variant="outline" size="xs"
+                                    onClick={() => setEditAssignment({ id: aId, paymentAmount: a.paymentAmount ?? '', currency: a.currency || 'BDT', amountBDT: a.amountBDT ?? '', paymentNotes: a.paymentNotes ?? '', status: a.status })}>
+                                    <Pencil /> Edit
+                                  </Button>
+                                  <Button variant="ghost" size="icon-xs" aria-label="Delete assignment"
+                                    onClick={() => handleDeleteAssignment(aId)}
+                                    disabled={deletingAssign === aId}
+                                    className="text-gray-400 hover:bg-red-50 hover:text-red-600">
+                                    {deletingAssign === aId ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              )}</FilteredList>
             )}
 
             {/* Assign Agency Modal */}

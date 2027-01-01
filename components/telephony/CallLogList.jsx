@@ -17,6 +17,8 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { usePhone } from './PhoneProvider'
+import ListFilters, { NoMatches } from '@/components/ui/ListFilters'
+import { NO_RANGE } from '@/lib/dateRange'
 
 export const mmss = (sec) => `${Math.floor((sec || 0) / 60)}:${String((sec || 0) % 60).padStart(2, '0')}`
 
@@ -178,8 +180,14 @@ function CallRow({ call, compact, onChanged }) {
  * where: { scope: 'all'|'mine' } | { clientId } | { leadId } | { number }
  * filters: { direction, status, q, from, to } (Call logs)
  */
-export default function CallLogList({ where, filters = {}, compact = false, limit = 20, emptyText = 'No calls yet', onMeta, reloadKey = 0 }) {
+export default function CallLogList({ where, filters: given, compact = false, limit = 20, emptyText = 'No calls yet', onMeta, reloadKey = 0 }) {
   const [state, setState] = useState({ calls: null, total: 0, page: 1, error: null, loading: true })
+  // Without filters from the page, the list brings its own search and dates.
+  const own = !given && !compact
+  const [q, setQ] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
+  const filters = given ?? { q, from: range.from, to: range.to }
+  const filtered = own && !!(q.trim() || range.from || range.to)
   const key = JSON.stringify({ where, filters, limit, reloadKey })
 
   const load = useCallback(async (page = 1) => {
@@ -200,10 +208,15 @@ export default function CallLogList({ where, filters = {}, compact = false, limi
 
   const replace = (call) => setState(s => ({ ...s, calls: s.calls.map(c => (c.id === call.id ? call : c)) }))
 
+  const bar = own && (filtered || state.total > 0) && (
+    <ListFilters search={q} onSearch={setQ} range={range} onRange={setRange} debounceMs={300} placeholder="Note or number…" className="border-b border-gray-100 px-4 py-3" />
+  )
+
   if (state.error) return <p className={cn('text-sm text-amber-700', compact ? 'px-1.5' : 'px-4 py-6 text-center')}>{state.error}</p>
   if (!state.calls) {
     return <div className={cn('flex items-center gap-2 text-sm text-muted-foreground', compact ? 'px-1.5 py-1' : 'justify-center py-10')}><Loader2 className="size-4 animate-spin" /> Loading calls…</div>
   }
+  if (!state.calls.length && filtered) return <div>{bar}<NoMatches onClear={() => { setQ(''); setRange(NO_RANGE) }} /></div>
   if (!state.calls.length) {
     return compact
       ? <p className="px-1.5 text-xs text-muted-foreground">{emptyText}</p>
@@ -216,6 +229,7 @@ export default function CallLogList({ where, filters = {}, compact = false, limi
   }
   return (
     <div>
+      {bar}
       <ul className={compact ? 'divide-y divide-gray-100 px-1.5' : 'divide-y divide-gray-100'}>
         {state.calls.map(c => <CallRow key={c.id} call={c} compact={compact} onChanged={replace} />)}
       </ul>

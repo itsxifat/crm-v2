@@ -16,6 +16,9 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Can } from '@/components/auth/Can'
 import { dhakaDayKey } from '@/lib/dhakaTime'
 import { cn } from '@/lib/utils'
+import DateRange, { rangeLabel } from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
+import { rowMatches } from '@/components/ui/ListFilters'
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
@@ -188,6 +191,8 @@ export default function AttendancePage() {
   const [empFilter,setEmpFilter]= useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [search,   setSearch]   = useState('')
+  const [range,    setRange]    = useState(NO_RANGE)   // picked days replace the month
+  const ranged = !!(range.from || range.to)
   const [modal,    setModal]    = useState(null)  // null | 'new' | record object
   const [loadError, setLoadError] = useState('')
   const reqSeq = useRef(0)
@@ -208,7 +213,7 @@ export default function AttendancePage() {
     const seq = ++reqSeq.current
     setLoading(true)
     setLoadError('')
-    const params = new URLSearchParams({ month: monthKey })
+    const params = addRange(new URLSearchParams(ranged ? {} : { month: monthKey }), range)
     if (empFilter) params.set('employeeId', empFilter)
     try {
       const res  = await fetch(`/api/attendance?${params}`)
@@ -226,12 +231,12 @@ export default function AttendancePage() {
       setLoadError('Network error')
     }
     setLoading(false)
-  }, [monthKey, empFilter])
+  }, [monthKey, empFilter, range, ranged])
 
   useEffect(() => { load() }, [load])
 
-  function prevMonth() { if (month === 1) { setYear(y => y - 1); setMonth(12) } else setMonth(m => m - 1) }
-  function nextMonth() { if (month === 12){ setYear(y => y + 1); setMonth(1)  } else setMonth(m => m + 1) }
+  function prevMonth() { setRange(NO_RANGE); if (month === 1) { setYear(y => y - 1); setMonth(12) } else setMonth(m => m - 1) }
+  function nextMonth() { setRange(NO_RANGE); if (month === 12){ setYear(y => y + 1); setMonth(1)  } else setMonth(m => m + 1) }
 
   function handleSaved(record, isEdit) {
     const saved = normalizeRecord(record)
@@ -254,8 +259,7 @@ export default function AttendancePage() {
   // Filter by status + search
   const filtered = records.filter(r => {
     if (statusFilter && r.status !== statusFilter) return false
-    const name = r.employeeId?.userId?.name ?? ''
-    return name.toLowerCase().includes(search.toLowerCase())
+    return rowMatches([r.employeeId?.userId?.name, r.employeeId?.employeeId, r.notes], search)
   })
 
   // Stats for selected month
@@ -267,7 +271,7 @@ export default function AttendancePage() {
     <div className="space-y-6">
       <PageHeader
         title="Attendance"
-        description={`${records.length} record${records.length !== 1 ? 's' : ''} · ${MONTHS[month - 1]} ${year}`}
+        description={`${records.length} record${records.length !== 1 ? 's' : ''} · ${ranged ? rangeLabel(range) : `${MONTHS[month - 1]} ${year}`}`}
         actions={
           <>
             {/* Month navigator */}
@@ -314,6 +318,7 @@ export default function AttendancePage() {
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2">
         <SearchInput value={search} onChange={setSearch} placeholder="Search…" debounceMs={0} className="w-full sm:w-64" />
+        <DateRange value={range} onChange={setRange} label="Whole month" />
         <Select value={empFilter || ALL} onChange={v => setEmpFilter(!v || v === ALL ? '' : v)}
           options={[{ value: ALL, label: 'All employees' }, ...employees.map(emp => ({ value: rid(emp), label: emp.userId?.name ?? 'Unknown' }))]}
           placeholder="All employees"
@@ -352,7 +357,7 @@ export default function AttendancePage() {
               </TableCell></TableRow>
             ) : filtered.length === 0 ? (
               <TableRow className="hover:bg-transparent"><TableCell colSpan={8} className="p-0">
-                <EmptyState icon={Users} title={search || statusFilter || empFilter ? 'No results' : 'No attendance yet'} />
+                <EmptyState icon={Users} title={search || statusFilter || empFilter || ranged ? 'No results' : 'No attendance yet'} />
               </TableCell></TableRow>
             ) : filtered.map(r => {
               const cfg   = STATUS_CFG[r.status] ?? STATUS_CFG.ABSENT

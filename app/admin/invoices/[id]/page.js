@@ -36,6 +36,7 @@ import { formatMoney } from '@/lib/currencies'
 import { cn } from '@/lib/utils'
 import { productOwning, isProductUser, partyLabel, clientHref } from '@/lib/products/catalog'
 import WhatsAppPanel from '@/components/whatsapp/WhatsAppPanel'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const fmt     = (n) => `৳ ${(n ?? 0).toLocaleString('en-BD', { minimumFractionDigits: 2 })}`
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
@@ -412,78 +413,80 @@ function PaymentHistory({ invoiceId, onChanged }) {
   )
 
   return (
-    <div className="divide-y divide-gray-100">
-      {payments.map(p => {
-        const cs = CONFIRMATION_STATUS[p.status] ?? CONFIRMATION_STATUS.PENDING_CONFIRMATION
-        const vds = num(p.vdsAmount)
-        const tds = num(p.tdsAmount)
-        return (
-          <div key={p.id} className="flex items-start justify-between gap-4 py-3.5 first:pt-0 last:pb-0">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-semibold tabular-nums text-gray-900">{fmt(p.amount)}</span>
-                <span className="text-xs text-muted-foreground">{p.paymentMethod === 'WITHHOLDING' ? 'Withholding only' : fmtMethod(p.paymentMethod)}</span>
-                <Badge variant={cs.variant}>{cs.label}</Badge>
+    <FilteredList rows={payments} text={p => [p.description, fmtMethod(p.paymentMethod), CONFIRMATION_STATUS[p.status]?.label, p.amount]} date={p => p.paymentDate} placeholder="Description or method…" dateLabel="Any day" className="mb-3">{shown => (
+      <div className="divide-y divide-gray-100">
+        {shown.map(p => {
+          const cs = CONFIRMATION_STATUS[p.status] ?? CONFIRMATION_STATUS.PENDING_CONFIRMATION
+          const vds = num(p.vdsAmount)
+          const tds = num(p.tdsAmount)
+          return (
+            <div key={p.id} className="flex items-start justify-between gap-4 py-3.5 first:pt-0 last:pb-0">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold tabular-nums text-gray-900">{fmt(p.amount)}</span>
+                  <span className="text-xs text-muted-foreground">{p.paymentMethod === 'WITHHOLDING' ? 'Withholding only' : fmtMethod(p.paymentMethod)}</span>
+                  <Badge variant={cs.variant}>{cs.label}</Badge>
+                </div>
+                {(vds > 0 || tds > 0) && (
+                  <p className="mt-0.5 text-xs text-gray-600">
+                    {vds > 0 && <>VDS {fmt(vds)}</>}{vds > 0 && tds > 0 && ' · '}{tds > 0 && <>TDS {fmt(tds)}</>} withheld by client
+                  </p>
+                )}
+                {p.description && <p className="mt-0.5 text-xs text-gray-600">{p.description}</p>}
+                {num(p.customerPaid) > num(p.amount) && (
+                  <p className="mt-0.5 text-xs text-gray-600">
+                    PayStation fee {fmt(num(p.customerPaid) - num(p.amount))} · Total charged {fmt(p.customerPaid)}
+                  </p>
+                )}
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {fmtDate(p.paymentDate)}
+                  {p.submittedBy?.name && ` · Submitted by ${p.submittedBy.name}`}
+                  {p.confirmedBy?.name && ` · Reviewed by ${p.confirmedBy.name}`}
+                </p>
+                {p.status === 'REJECTED' && p.rejectionNote && (
+                  <p className="mt-1 text-xs text-red-600">Rejected: {p.rejectionNote}</p>
+                )}
+                {p.status === 'REVERSED' && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Reversed{p.reversedAt ? ` ${fmtDate(p.reversedAt)}` : ''}{p.reversedBy?.name ? ` by ${p.reversedBy.name}` : ''}
+                    {p.reversalTransactionId?.txnId ? ` (${p.reversalTransactionId.txnId})` : ''}
+                    {p.reversalReason ? ` — ${p.reversalReason}` : ''}
+                  </p>
+                )}
               </div>
-              {(vds > 0 || tds > 0) && (
-                <p className="mt-0.5 text-xs text-gray-600">
-                  {vds > 0 && <>VDS {fmt(vds)}</>}{vds > 0 && tds > 0 && ' · '}{tds > 0 && <>TDS {fmt(tds)}</>} withheld by client
-                </p>
-              )}
-              {p.description && <p className="mt-0.5 text-xs text-gray-600">{p.description}</p>}
-              {num(p.customerPaid) > num(p.amount) && (
-                <p className="mt-0.5 text-xs text-gray-600">
-                  PayStation fee {fmt(num(p.customerPaid) - num(p.amount))} · Total charged {fmt(p.customerPaid)}
-                </p>
-              )}
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {fmtDate(p.paymentDate)}
-                {p.submittedBy?.name && ` · Submitted by ${p.submittedBy.name}`}
-                {p.confirmedBy?.name && ` · Reviewed by ${p.confirmedBy.name}`}
-              </p>
-              {p.status === 'REJECTED' && p.rejectionNote && (
-                <p className="mt-1 text-xs text-red-600">Rejected: {p.rejectionNote}</p>
-              )}
-              {p.status === 'REVERSED' && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Reversed{p.reversedAt ? ` ${fmtDate(p.reversedAt)}` : ''}{p.reversedBy?.name ? ` by ${p.reversedBy.name}` : ''}
-                  {p.reversalTransactionId?.txnId ? ` (${p.reversalTransactionId.txnId})` : ''}
-                  {p.reversalReason ? ` — ${p.reversalReason}` : ''}
-                </p>
-              )}
+              <div className="flex shrink-0 items-center gap-1">
+                {p.receiptUrl && (
+                  <a href={p.receiptUrl} target="_blank" rel="noreferrer"
+                    className={buttonVariants({ variant: 'ghost', size: 'xs' })}>
+                    <ExternalLink /> Proof
+                  </a>
+                )}
+                {p.status === 'PENDING_CONFIRMATION' && (
+                  <Link href="/admin/accounts?tab=confirmations"
+                    className={cn(buttonVariants({ variant: 'ghost', size: 'xs' }), 'text-amber-700 hover:text-amber-800')}>
+                    <Clock /> Review
+                  </Link>
+                )}
+                {p.status === 'CONFIRMED' && canReverse && (
+                  <Button variant="ghost" size="xs" onClick={() => setReversing(p)}
+                    title="Reverse this payment (wrong amount, account, VDS / TDS or date)"
+                    className="text-red-600 hover:bg-red-50 hover:text-red-700">
+                    <RotateCcw /> Reverse
+                  </Button>
+                )}
+              </div>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
-              {p.receiptUrl && (
-                <a href={p.receiptUrl} target="_blank" rel="noreferrer"
-                  className={buttonVariants({ variant: 'ghost', size: 'xs' })}>
-                  <ExternalLink /> Proof
-                </a>
-              )}
-              {p.status === 'PENDING_CONFIRMATION' && (
-                <Link href="/admin/accounts?tab=confirmations"
-                  className={cn(buttonVariants({ variant: 'ghost', size: 'xs' }), 'text-amber-700 hover:text-amber-800')}>
-                  <Clock /> Review
-                </Link>
-              )}
-              {p.status === 'CONFIRMED' && canReverse && (
-                <Button variant="ghost" size="xs" onClick={() => setReversing(p)}
-                  title="Reverse this payment (wrong amount, account, VDS / TDS or date)"
-                  className="text-red-600 hover:bg-red-50 hover:text-red-700">
-                  <RotateCcw /> Reverse
-                </Button>
-              )}
-            </div>
-          </div>
-        )
-      })}
-      {reversing && (
-        <ReverseClientPaymentModal
-          payment={reversing}
-          onClose={() => setReversing(null)}
-          onDone={() => { load(); onChanged?.() }}
-        />
-      )}
-    </div>
+          )
+        })}
+        {reversing && (
+          <ReverseClientPaymentModal
+            payment={reversing}
+            onClose={() => setReversing(null)}
+            onDone={() => { load(); onChanged?.() }}
+          />
+        )}
+      </div>
+    )}</FilteredList>
   )
 }
 
@@ -690,46 +693,48 @@ function NotesPanel({ invoice, notes, loading, error, money, canManage, canViewT
             No notes yet
           </p>
         ) : (
-          <div className="divide-y divide-gray-100">
-            {notes.map(n => {
-              const debit = n.kind === 'DEBIT'
-              const cancelled = n.status === 'CANCELLED'
-              return (
-                <div key={n.id} className={cn('flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0', cancelled && 'opacity-60')}>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm font-semibold text-gray-900">{n.noteNo}</span>
-                      <Badge variant={debit ? 'warning' : 'teal'}>
-                        {debit ? 'Debit · Mushak-6.8' : 'Credit · Mushak-6.7'}
-                      </Badge>
-                      {cancelled && <Badge>Cancelled</Badge>}
+          <FilteredList rows={notes} text={n => [n.noteNo, n.kind, reasonLabel(n.reason), n.reasonText, n.status]} date={n => n.issuedAt} placeholder="Note number or reason…" dateLabel="Any day" className="mb-3">{shown => (
+            <div className="divide-y divide-gray-100">
+              {shown.map(n => {
+                const debit = n.kind === 'DEBIT'
+                const cancelled = n.status === 'CANCELLED'
+                return (
+                  <div key={n.id} className={cn('flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0', cancelled && 'opacity-60')}>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-semibold text-gray-900">{n.noteNo}</span>
+                        <Badge variant={debit ? 'warning' : 'teal'}>
+                          {debit ? 'Debit · Mushak-6.8' : 'Credit · Mushak-6.7'}
+                        </Badge>
+                        {cancelled && <Badge>Cancelled</Badge>}
+                      </div>
+                      <p className="mt-0.5 text-xs text-gray-600">
+                        {fmtDateTime(n.issuedAt)} · {reasonLabel(n.reason)}{n.reasonText ? ` — ${n.reasonText}` : ''}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {debit ? 'Added to the invoice' : n.settlement === 'REFUND' ? `Refunded${n.refundAccountId?.name ? ` from ${n.refundAccountId.name}` : ''}` : 'Adjusted against the invoice'}
+                        {num(n.vatAmount) > 0 && <> · VAT {money(n.vatAmount)}</>}
+                        {cancelled && n.cancelReason ? ` · Cancelled: ${n.cancelReason}` : ''}
+                      </p>
                     </div>
-                    <p className="mt-0.5 text-xs text-gray-600">
-                      {fmtDateTime(n.issuedAt)} · {reasonLabel(n.reason)}{n.reasonText ? ` — ${n.reasonText}` : ''}
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {debit ? 'Added to the invoice' : n.settlement === 'REFUND' ? `Refunded${n.refundAccountId?.name ? ` from ${n.refundAccountId.name}` : ''}` : 'Adjusted against the invoice'}
-                      {num(n.vatAmount) > 0 && <> · VAT {money(n.vatAmount)}</>}
-                      {cancelled && n.cancelReason ? ` · Cancelled: ${n.cancelReason}` : ''}
-                    </p>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span className={cn('mr-2 whitespace-nowrap text-sm font-semibold tabular-nums', debit ? 'text-amber-700' : 'text-teal-700')}>
+                        {debit ? '+' : '−'}{money(n.totalAmount)}
+                      </span>
+                      <a href={`/api/credit-notes/${n.id}/print`} target="_blank" rel="noopener noreferrer" title="Print" aria-label="Print"
+                        className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-gray-500')}><Printer /></a>
+                      <a href={`/api/credit-notes/${n.id}/print?copy=duplicate`} target="_blank" rel="noopener noreferrer" title="Print duplicate" aria-label="Print duplicate"
+                        className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-gray-500')}><Copy /></a>
+                      {canManage && !cancelled && (
+                        <Button variant="ghost" size="icon-sm" onClick={() => onCancel(n)} title="Cancel note" aria-label="Cancel note"
+                          className="text-gray-500 hover:bg-red-50 hover:text-red-600"><Ban /></Button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <span className={cn('mr-2 whitespace-nowrap text-sm font-semibold tabular-nums', debit ? 'text-amber-700' : 'text-teal-700')}>
-                      {debit ? '+' : '−'}{money(n.totalAmount)}
-                    </span>
-                    <a href={`/api/credit-notes/${n.id}/print`} target="_blank" rel="noopener noreferrer" title="Print" aria-label="Print"
-                      className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-gray-500')}><Printer /></a>
-                    <a href={`/api/credit-notes/${n.id}/print?copy=duplicate`} target="_blank" rel="noopener noreferrer" title="Print duplicate" aria-label="Print duplicate"
-                      className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-gray-500')}><Copy /></a>
-                    {canManage && !cancelled && (
-                      <Button variant="ghost" size="icon-sm" onClick={() => onCancel(n)} title="Cancel note" aria-label="Cancel note"
-                        className="text-gray-500 hover:bg-red-50 hover:text-red-600"><Ban /></Button>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
+                )
+              })}
+            </div>
+          )}</FilteredList>
         )}
       </CardContent>
     </Card>

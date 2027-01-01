@@ -6,7 +6,6 @@ import { AlertCircle, Download, History, RotateCcw } from 'lucide-react'
 import DataTable from '@/components/ui/DataTable'
 import Pagination from '@/components/ui/Pagination'
 import FilterSelect from '@/components/ui/FilterSelect'
-import DatePicker from '@/components/ui/DatePicker'
 import PeoplePicker from '@/components/ui/PeoplePicker'
 import EmptyState from '@/components/ui/EmptyState'
 import Badge from '@/components/ui/Badge'
@@ -19,6 +18,9 @@ import { dhakaDayKey } from '@/lib/dhakaTime'
 import { STOCK_MOVEMENT_TYPES, STOCK_MOVEMENT_META } from '@/lib/inventory/constants'
 import { movementParty } from './ItemHistoryModal'
 import { qtyText, tk } from './stockShared'
+import SearchInput from '@/components/ui/SearchInput'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const TYPE_OPTIONS = STOCK_MOVEMENT_TYPES.filter(t => t !== 'TRANSFER').map(t => ({ value: t, label: STOCK_MOVEMENT_META[t].label }))
 
@@ -31,12 +33,12 @@ export default function MovementsTab({ items = [], itemId, onItemChange, refresh
   const [error, setError] = useState(null)
   const [type, setType] = useState('')
   const [employee, setEmployee] = useState(null)
-  const [start, setStart] = useState(null)
-  const [end, setEnd] = useState(null)
+  const [search, setSearch] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
   const [page, setPage] = useState(1)
   const seq = useRef(0)
 
-  const filterKey = JSON.stringify({ itemId, type, emp: employee?.id ?? null, start, end })
+  const filterKey = JSON.stringify({ itemId, type, emp: employee?.id ?? null, search, range })
   const lastKey = useRef(filterKey)
   useEffect(() => {
     if (lastKey.current !== filterKey) { lastKey.current = filterKey; setPage(1) }
@@ -47,11 +49,11 @@ export default function MovementsTab({ items = [], itemId, onItemChange, refresh
     if (itemId) qs.set('stockItemId', itemId)
     if (type) qs.set('type', type)
     if (employee?.id) qs.set('employeeId', employee.id)
-    if (start) qs.set('start', start)
-    if (end) qs.set('end', end)
+    if (search.trim()) qs.set('search', search.trim())
+    addRange(qs, range)
     for (const [k, v] of Object.entries(extra)) qs.set(k, String(v))
     return qs
-  }, [itemId, type, employee, start, end])
+  }, [itemId, type, employee, search, range])
 
   const load = useCallback(async () => {
     const id = ++seq.current
@@ -74,13 +76,13 @@ export default function MovementsTab({ items = [], itemId, onItemChange, refresh
 
   useEffect(() => { load() }, [load, refreshKey])
 
-  const hasFilters = Boolean(itemId || type || employee || start || end)
+  const hasFilters = Boolean(itemId || type || employee || search || range.from || range.to)
   function reset() {
     onItemChange?.('')
     setType('')
     setEmployee(null)
-    setStart(null)
-    setEnd(null)
+    setSearch('')
+    setRange(NO_RANGE)
   }
 
   const columns = [
@@ -142,6 +144,7 @@ export default function MovementsTab({ items = [], itemId, onItemChange, refresh
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
+        <SearchInput value={search} onChange={setSearch} placeholder="Number, reference or reason…" className="w-full sm:w-64" />
         <NativeSelect value={itemId || ''} onChange={e => onItemChange?.(e.target.value)} className="w-full sm:w-64">
           <option value="">All items</option>
           {itemId && !items.some(i => i.id === itemId) && <option value={itemId}>Selected item</option>}
@@ -151,11 +154,7 @@ export default function MovementsTab({ items = [], itemId, onItemChange, refresh
         <div className="w-full sm:w-56">
           <PeoplePicker types={['EMPLOYEE']} typeFilter={false} value={employee} onChange={setEmployee} placeholder="Any employee" />
         </div>
-        <div className="flex items-center gap-2">
-          <DatePicker value={start} onChange={setStart} placeholder="From" size="sm" />
-          <span className="text-gray-300">–</span>
-          <DatePicker value={end} onChange={setEnd} placeholder="To" size="sm" />
-        </div>
+        <DateRange value={range} onChange={setRange} label="Any date" />
         {hasFilters && (
           <Button variant="ghost" size="sm" onClick={reset}>
             <RotateCcw /> Reset

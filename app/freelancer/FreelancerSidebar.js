@@ -3,13 +3,14 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, FolderOpen, LogOut, UserCircle, ShieldCheck, X } from 'lucide-react'
+import { LayoutDashboard, FolderOpen, LifeBuoy, LogOut, UserCircle, ShieldCheck, X } from 'lucide-react'
 import { signOut } from 'next-auth/react'
 import { cn } from '@/lib/utils'
 
 const NAV = [
   { href: '/freelancer',                   label: 'Dashboard',        icon: LayoutDashboard },
   { href: '/freelancer/projects',          label: 'Projects',         icon: FolderOpen },
+  { href: '/freelancer/support',           label: 'Support tickets',  icon: LifeBuoy },
   { href: '/freelancer/verification',      label: 'Verification',     icon: ShieldCheck },
   { href: '/freelancer/account',           label: 'Account',          icon: UserCircle },
 ]

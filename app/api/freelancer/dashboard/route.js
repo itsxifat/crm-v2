@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { Freelancer, FreelancerAssignment, SalaryPayout } from '@/models'
+import { freelancerPayments } from '@/lib/freelancerPayments'
 
 // Sum a list of {currency, amount} into per-currency buckets so we never add
 // two different currencies together. Returns { totals: [{currency,total}], count }.
@@ -76,6 +77,7 @@ export async function GET() {
         freelancer,
         assignments,
         salaryPayouts,
+        payments: await freelancerPayments(freelancer._id),
         summary: {
           accepted:        groupByCurrency(acceptedRows),
           awaitingPayment: groupByCurrency(awaitingRows),

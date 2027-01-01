@@ -5,14 +5,24 @@ import { logActivity } from '@/lib/logActivity'
 import { route, json, fail, readBody } from '@/lib/mobile/http'
 import { broadcastSchema, sendBroadcast } from '@/lib/mobile/broadcast'
 import { pushAccount } from '@/lib/mobile/push'
+import { rangeFromParams } from '@/lib/dateRange'
+import { ciContains } from '@/lib/searchMatch'
 
 // GET /api/push/broadcasts — what was sent, and how many phones pushes reach.
-export const GET = route('GET /api/push/broadcasts', async ({ session }) => {
+export const GET = route('GET /api/push/broadcasts', async ({ request, session }) => {
   const denied = requirePerm(session, 'system.push.send')
   if (denied) return denied
+  const sp = new URL(request.url).searchParams
+  const { range, error } = rangeFromParams(sp)
+  if (error) return fail(error, 400)
+  const search = (sp.get('search') ?? '').trim().slice(0, 100)
+  const filter = {
+    ...(range ? { createdAt: range } : {}),
+    ...(search ? { $or: [{ title: ciContains(search) }, { message: ciContains(search) }, { sentByName: ciContains(search) }] } : {}),
+  }
   const live = { revokedAt: null, expiresAt: { $gt: new Date() } }
   const [rows, phones, reachable, account, emps] = await Promise.all([
-    PushBroadcast.find().sort({ createdAt: -1 }).limit(50),
+    PushBroadcast.find(filter).sort({ createdAt: -1 }).limit(50),
     MobileDevice.countDocuments(live),
     MobileDevice.countDocuments({ ...live, pushToken: { $type: 'string' } }),
     pushAccount(),

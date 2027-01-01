@@ -10,6 +10,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { Card } from '@/components/ui/Card'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const STATUS_META = {
   PENDING:   { label: 'Pending',   variant: 'warning' },
@@ -94,65 +95,67 @@ export default function PasswordRequestsPage() {
         ) : rows.length === 0 ? (
           <EmptyState icon={KeyRound} title="No reset requests" />
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Client</TableHead>
-                <TableHead>Company</TableHead>
-                <TableHead>Requested</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map(r => {
-                const meta = STATUS_META[r.status] ?? STATUS_META.PENDING
-                return (
-                  <TableRow key={r.id}>
-                    <TableCell>
-                      <p className="font-medium text-gray-900">{r.user?.name ?? '—'}</p>
-                      <p className="text-xs text-muted-foreground">{r.email}</p>
-                    </TableCell>
-                    <TableCell className="text-gray-600">
-                      {r.client ? `${r.client.company || r.client.clientCode}` : '—'}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {timeAgo(r.createdAt)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={meta.variant}>{meta.label}</Badge>
-                      {r.reviewedBy && <span className="mt-0.5 block text-[11px] text-muted-foreground">by {r.reviewedBy}</span>}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right">
-                      {r.status === 'PENDING' ? (
-                        <div className="inline-flex items-center gap-2">
-                          <Button
-                            variant="outline"
-                            size="xs"
-                            onClick={() => act(r, 'reject')}
-                            disabled={busy === r.id}
-                            className="text-red-600 hover:text-red-700"
-                          >
-                            <X /> Reject
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="xs"
-                            onClick={() => act(r, 'approve')}
-                            disabled={busy === r.id}
-                          >
-                            {busy === r.id ? <Loader2 className="animate-spin" /> : <Check />} Approve
-                          </Button>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-gray-300">—</span>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
+          <FilteredList rows={rows} text={r => [r.user?.name, r.email, r.client?.company, r.client?.clientCode, STATUS_META[r.status]?.label]} date={r => r.createdAt} placeholder="Name, email or company…" dateLabel="Requested any day">{shown => (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Client</TableHead>
+                  <TableHead>Company</TableHead>
+                  <TableHead>Requested</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map(r => {
+                  const meta = STATUS_META[r.status] ?? STATUS_META.PENDING
+                  return (
+                    <TableRow key={r.id}>
+                      <TableCell>
+                        <p className="font-medium text-gray-900">{r.user?.name ?? '—'}</p>
+                        <p className="text-xs text-muted-foreground">{r.email}</p>
+                      </TableCell>
+                      <TableCell className="text-gray-600">
+                        {r.client ? `${r.client.company || r.client.clientCode}` : '—'}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">
+                        {timeAgo(r.createdAt)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={meta.variant}>{meta.label}</Badge>
+                        {r.reviewedBy && <span className="mt-0.5 block text-[11px] text-muted-foreground">by {r.reviewedBy}</span>}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-right">
+                        {r.status === 'PENDING' ? (
+                          <div className="inline-flex items-center gap-2">
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              onClick={() => act(r, 'reject')}
+                              disabled={busy === r.id}
+                              className="text-red-600 hover:text-red-700"
+                            >
+                              <X /> Reject
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              onClick={() => act(r, 'approve')}
+                              disabled={busy === r.id}
+                            >
+                              {busy === r.id ? <Loader2 className="animate-spin" /> : <Check />} Approve
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-gray-300">—</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          )}</FilteredList>
         )}
       </Card>
     </div>

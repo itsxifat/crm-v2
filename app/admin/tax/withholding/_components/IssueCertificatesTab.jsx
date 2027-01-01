@@ -15,6 +15,7 @@ import Button from '@/components/ui/Button'
 import Tabs from '@/components/ui/Tabs'
 import { Card, CardTitle, CardDescription } from '@/components/ui/Card'
 import { cn } from '@/lib/utils'
+import ListFilters, { useListFilter } from '@/components/ui/ListFilters'
 
 const STATUS_TABS = [
   { value: 'PENDING', label: 'To issue' },
@@ -56,7 +57,9 @@ export default function IssueCertificatesTab({ type = 'VDS' }) {
   const printDoc = usePrintThenReload(refresh)
   const registered = (json?.registrationType ?? 'REGISTERED') === 'REGISTERED'
 
-  const selectedRows = rows.filter(r => selected.has(r.id))
+  const list = useListFilter(rows, { text: r => [r.entryNo, r.partyName, r.partyBin, r.partyTin, r.documentNo, r.section, r.serviceCode, r.certificate?.number, r.deposit?.challanNo], date: r => r.date })
+  // Only what is on screen counts: a row hidden by the filters is never printed or deposited.
+  const selectedRows = list.rows.filter(r => selected.has(r.id))
   const numbered = selectedRows.find(r => r.certificate?.number)?.certificate?.number ?? null
   const allReady = selectedRows.length > 0 && selectedRows.every(r => r.readiness?.ready)
   const allDepositPending = selectedRows.length > 0 && selectedRows.every(r => r.deposit?.status === 'PENDING')
@@ -143,18 +146,21 @@ export default function IssueCertificatesTab({ type = 'VDS' }) {
           </div>
         )}
         {error ? <p className="px-5 py-6 text-sm text-red-600">{error}</p> : (
+          <>
+          <ListFilters {...list.bar} placeholder="Supplier, number or certificate…" dateLabel="Deducted any day" className="border-b border-gray-100 px-5 py-3" />
           <SelectTable
             columns={columns}
-            rows={rows}
+            rows={list.rows}
             selected={selected}
             onChange={setSelected}
             canSelect={canSelect}
             loading={loading}
             emptyIcon={CheckCircle2}
-            emptyTitle={status === 'PENDING' ? copy.empty : 'No certificates'}
+            emptyTitle={list.filtered ? 'No results' : status === 'PENDING' ? copy.empty : 'No certificates'}
             emptyDescription={status === 'PENDING' ? copy.emptyHelp : undefined}
             onRowClick={r => setDetailId(r.id)}
           />
+          </>
         )}
       </Card>
 

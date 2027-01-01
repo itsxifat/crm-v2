@@ -15,6 +15,7 @@ import { getConfig } from '@/lib/getConfig'
 import { logActivity } from '@/lib/logActivity'
 import { BIN_REGEX, TIN_REGEX, normalizeBin } from '@/lib/tax/catalog'
 import { z } from 'zod'
+import { rangeFromParams } from '@/lib/dateRange'
 
 // ── Tax identity (payee side of TDS / VDS). Blank ⇒ null. ───────────────────
 const freelancerTaxSchema = z.object({
@@ -58,6 +59,9 @@ export async function GET(request) {
       filter.type = type
     }
 
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) filter.createdAt = range
     // KYC / verification status filter
     if (verification === 'pending')    filter.profileStatus = 'PENDING_APPROVAL'
     if (verification === 'verified')   filter.profileStatus = 'APPROVED'

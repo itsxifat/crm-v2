@@ -21,6 +21,7 @@ import { PageLoader } from '@/components/ui/LoadingSpinner'
 import AssetStatusBadge, { AssetConditionBadge, InventoryBadge } from '@/components/inventory/AssetStatusBadge'
 import { ACK_META, safeLinkUrl } from '@/lib/inventory/constants'
 import { cn } from '@/lib/utils'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' }) : '—'
 
@@ -430,13 +431,15 @@ function MyAssetsPage() {
                   </p>
                 )}
               </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {assets.map(a => (
-                  <AssetCard key={a.id} asset={a} highlight={a.id === focusId}
-                    onAck={(asset, decision) => setAckTarget({ asset, decision })}
-                    onReport={(asset) => setReportTarget(asset)} />
-                ))}
-              </div>
+              <FilteredList rows={assets} text={a => [a.name, a.assetTag, a.serialNumber, a.category?.name]} date={a => a.assignedAt} placeholder="Name, tag or serial…" dateLabel="Issued any day" className="">{shown => (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {shown.map(a => (
+                    <AssetCard key={a.id} asset={a} highlight={a.id === focusId}
+                      onAck={(asset, decision) => setAckTarget({ asset, decision })}
+                      onReport={(asset) => setReportTarget(asset)} />
+                  ))}
+                </div>
+              )}</FilteredList>
             </section>
           )}
 
@@ -448,29 +451,31 @@ function MyAssetsPage() {
             {consumables.length === 0 ? (
               <EmptyState icon={Boxes} title="No supplies yet" className="py-10" />
             ) : (
-              <Table className="min-w-[520px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Item</TableHead>
-                    <TableHead className="text-right">Qty</TableHead>
-                    <TableHead>Purpose</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {consumables.map(m => (
-                    <TableRow key={m.id}>
-                      <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(m.date)}</TableCell>
-                      <TableCell>
-                        <p className="text-gray-900">{m.item?.name ?? '—'}</p>
-                        {m.item?.sku && <p className="font-mono text-xs text-muted-foreground">{m.item.sku}</p>}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-right tabular-nums text-gray-900">{m.qty} {m.unit}</TableCell>
-                      <TableCell className="text-muted-foreground">{[m.reason, m.reference].filter(Boolean).join(' · ') || '—'}</TableCell>
+              <FilteredList rows={consumables} text={m => [m.item?.name, m.item?.sku, m.reason, m.reference]} date={m => m.date} placeholder="Item or purpose…">{shown => (
+                <Table className="min-w-[520px]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Item</TableHead>
+                      <TableHead className="text-right">Qty</TableHead>
+                      <TableHead>Purpose</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {shown.map(m => (
+                      <TableRow key={m.id}>
+                        <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(m.date)}</TableCell>
+                        <TableCell>
+                          <p className="text-gray-900">{m.item?.name ?? '—'}</p>
+                          {m.item?.sku && <p className="font-mono text-xs text-muted-foreground">{m.item.sku}</p>}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-right tabular-nums text-gray-900">{m.qty} {m.unit}</TableCell>
+                        <TableCell className="text-muted-foreground">{[m.reason, m.reference].filter(Boolean).join(' · ') || '—'}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}</FilteredList>
             )}
           </Card>
         </>

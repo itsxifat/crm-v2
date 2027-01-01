@@ -3,12 +3,16 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
-import { ProjectPayment } from '@/models'
+import { Client, Invoice, ProjectPayment, User } from '@/models'
 import { canDoAny } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
 import { maskList, INVOICE_PII } from '@/lib/pii'
+import { rangeFromParams } from '@/lib/dateRange'
+import { ciContains } from '@/lib/searchMatch'
+import { projectClauses } from '@/lib/moneySearch'
 
-// GET /api/project-payments?status=&invoiceId=&projectId=&page=&limit=
+// GET /api/project-payments?status=&invoiceId=&projectId=&search=&startDate=&endDate=&page=&limit=
+// Dates are the payment day; a payment without one counts on the day it was submitted.
 export async function GET(request) {
   try {
     const session = await getServerSession(authOptions)
@@ -36,6 +40,26 @@ export async function GET(request) {
       if (!isValidObjectId(v)) return NextResponse.json({ error: `Invalid ${key}` }, { status: 400 })
       filter[key] = v
     }
+    const and = []
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) and.push({ $or: [{ paymentDate: range }, { paymentDate: null, createdAt: range }] })
+    const search = (searchParams.get('search') ?? '').trim().slice(0, 100)
+    if (search) {
+      const rx = ciContains(search)
+      const users = (await User.find({ name: rx }).select('_id').limit(300).lean()).map(u => u._id)
+      const [projects, invoices, clients] = await Promise.all([
+        projectClauses(search),
+        Invoice.find({ invoiceNumber: rx }).select('_id').limit(300).lean(),
+        Client.find({ $or: [{ company: rx }, { clientCode: rx }, ...(users.length ? [{ userId: { $in: users } }] : [])] }).select('_id').limit(300).lean(),
+      ])
+      and.push({ $or: [
+        { description: rx }, { notes: rx }, ...projects,
+        ...(invoices.length ? [{ invoiceId: { $in: invoices.map(i => i._id) } }] : []),
+        ...(clients.length ? [{ clientId: { $in: clients.map(c => c._id) } }] : []),
+      ] })
+    }
+    if (and.length) filter.$and = and
 
     const [payments, total] = await Promise.all([
       ProjectPayment.find(filter)

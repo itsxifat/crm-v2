@@ -16,6 +16,8 @@ import EmptyState from '@/components/ui/EmptyState'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { PRODUCTS } from '@/lib/products/catalog'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const fmt = (n) => `৳ ${Number(n || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 })}`
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' }) : '—'
@@ -34,12 +36,14 @@ export default function ProductUsersPage() {
   const [loading, setLoading] = useState(true)
   const [search,  setSearch]  = useState('')
   const [page,    setPage]    = useState(1)
+  const [range, setRange] = useState(NO_RANGE)
 
   const load = useCallback(async () => {
     if (!product) return
     setLoading(true)
     try {
       const params = new URLSearchParams({ product: product.key, page, limit: 25 })
+      addRange(params, range)
       if (search) params.set('search', search)
       const res  = await fetch(`/api/product-users?${params}`)
       const json = await res.json()
@@ -52,7 +56,7 @@ export default function ProductUsersPage() {
     } finally {
       setLoading(false)
     }
-  }, [product, page, search])
+  }, [product, page, search, range])
 
   useEffect(() => { load() }, [load])
 
@@ -83,6 +87,7 @@ export default function ProductUsersPage() {
             placeholder={`Name, email, phone or ${noun} no.`}
             className="w-full sm:w-72"
           />
+          <DateRange value={range} onChange={r => { setRange(r); setPage(1) }} label="Added any day" />
           <span className="ml-auto text-[13px] text-muted-foreground tabular-nums">{meta.total} user{meta.total === 1 ? '' : 's'}</span>
         </div>
 
@@ -91,8 +96,8 @@ export default function ProductUsersPage() {
         ) : rows.length === 0 ? (
           <EmptyState
             icon={Users}
-            title={search ? 'No results' : `No ${product.label} users yet`}
-            description={search ? 'Try a different search.' : `They appear here when ${product.label} sends their first bill.`}
+            title={search || range.from || range.to ? 'No results' : `No ${product.label} users yet`}
+            description={search || range.from || range.to ? 'Try adjusting your filters.' : `They appear here when ${product.label} sends their first bill.`}
           />
         ) : (
           <Table className="min-w-[980px]">

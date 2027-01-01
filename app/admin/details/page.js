@@ -20,6 +20,8 @@ import { Card } from '@/components/ui/Card'
 import { NativeSelect } from '@/components/ui/Input'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { LinkProgress, copyDetailsLink, sendDetailsLinks } from '@/components/details/shared'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const VIEWS = [['missing', 'Missing details'], ['payout', 'No payout details'], ['waiting', 'Waiting for reply'], ['complete', 'Complete'], ['all', 'Everyone']]
 const KINDS = { EMPLOYEE: 'Employees', FREELANCER: 'Freelancers', AGENCY: 'Agencies' }
@@ -111,6 +113,7 @@ export default function MissingDetailsPage() {
   const [kind, setKind] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [range, setRange] = useState(NO_RANGE)
   const [rows, setRows] = useState(null)
   const [meta, setMeta] = useState(null)
   const [error, setError] = useState(null)
@@ -121,13 +124,13 @@ export default function MissingDetailsPage() {
   const load = useCallback(async () => {
     const n = ++latest.current
     try {
-      const res = await fetch(`/api/details-requests?${new URLSearchParams({ view, kind, search, page: String(page) })}`)
+      const res = await fetch(`/api/details-requests?${addRange(new URLSearchParams({ view, kind, search, page: String(page) }), range)}`)
       const j = await res.json()
       if (n !== latest.current) return
       if (!res.ok) throw new Error(j.error)
       setRows(j.data); setMeta(j.meta); setError(null)
     } catch (err) { if (n === latest.current) setError(err.message || 'Could not load') }
-  }, [view, kind, search, page])
+  }, [view, kind, search, page, range])
   useEffect(() => { load() }, [load])
 
   // Another list: the ticks belong to the one before.
@@ -157,6 +160,7 @@ export default function MissingDetailsPage() {
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 p-3">
           <SearchInput value={search} onChange={change(setSearch)} placeholder="Search by name…" className="w-full sm:w-56" />
+          <DateRange value={range} onChange={change(setRange)} label="Link sent any day" />
           {meta.kinds.length > 1 && (
             <NativeSelect aria-label="Type" value={kind} onChange={e => change(setKind)(e.target.value)} className="w-full sm:w-40">
               <option value="">All types</option>
@@ -175,7 +179,7 @@ export default function MissingDetailsPage() {
         )}
 
         {rows.length === 0 ? (
-          <EmptyState icon={ClipboardPen} title={search ? 'No results' : EMPTY[view][0]} description={search ? 'Try a different search' : EMPTY[view][1]} />
+          <EmptyState icon={ClipboardPen} title={search || range.from || range.to ? 'No results' : EMPTY[view][0]} description={search || range.from || range.to ? 'Try adjusting your filters' : EMPTY[view][1]} />
         ) : (
           <Table className="min-w-[760px]">
             <TableHeader>

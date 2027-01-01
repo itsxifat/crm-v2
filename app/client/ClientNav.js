@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
-  LayoutDashboard, FolderOpen, FileText, Files,
+  LayoutDashboard, FolderOpen, FileText, Files, LifeBuoy,
   ChevronDown, ChevronsUpDown, LogOut, User, Menu, X, Building2, Check, Loader2,
 } from 'lucide-react'
 import NotificationBell from '@/components/shared/NotificationBell'
@@ -92,6 +92,7 @@ const navLinks = [
   { href: '/client',           label: 'Dashboard',   icon: LayoutDashboard, exact: true },
   { href: '/client/projects',  label: 'Projects',    icon: FolderOpen },
   { href: '/client/invoices',  label: 'Invoices',    icon: FileText },
+  { href: '/client/support',   label: 'Support',     icon: LifeBuoy },
   // { href: '/client/documents', label: 'Documents',   icon: Files }, // temporarily disabled
 ]
 

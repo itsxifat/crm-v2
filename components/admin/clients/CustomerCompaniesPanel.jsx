@@ -10,6 +10,7 @@ import Badge from '@/components/ui/Badge'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/utils'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 /**
  * Companies this customer (the Client record's owner person) can access. Lets an
@@ -111,46 +112,48 @@ export default function CustomerCompaniesPanel({ clientId }) {
       ) : companies.length === 0 ? (
         <EmptyState icon={Building2} title="No companies yet" className="py-8" />
       ) : (
-        <div className="divide-y divide-gray-100 overflow-hidden rounded-lg border border-gray-200/80">
-          {companies.map(c => (
-            <div key={c.id} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-gray-50/70">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-gray-200/80 bg-white shadow-xs">
-                <Building2 className="size-4 text-gray-600" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <p className="truncate text-sm font-medium text-gray-900">{c.company || c.clientCode || 'Company'}</p>
-                  {c.role === 'OWNER' && (
-                    <Badge variant="warning"><Crown className="size-3" /> Owner</Badge>
-                  )}
-                  {c.isSelf && <span className="text-xs text-muted-foreground">(this account)</span>}
+        <FilteredList rows={companies} text={c => [c.company, c.clientCode]} placeholder="Company or ID…" className="mb-3">{shown => (
+          <div className="divide-y divide-gray-100 overflow-hidden rounded-lg border border-gray-200/80">
+            {shown.map(c => (
+              <div key={c.id} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-gray-50/70">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-gray-200/80 bg-white shadow-xs">
+                  <Building2 className="size-4 text-gray-600" />
                 </div>
-                <p className="truncate text-xs text-muted-foreground">
-                  {c.clientCode}{c.clientType === 'COMPANY' ? ' · Company' : ' · Individual'}
-                </p>
-              </div>
-              <Link
-                href={`/admin/clients/${c.id}`}
-                className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-gray-400')}
-                title="Open company"
-              >
-                <ExternalLink />
-              </Link>
-              {!c.isSelf && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => removeCompany(c)}
-                  disabled={removing === c.id}
-                  className="text-gray-400 hover:bg-red-50 hover:text-red-600"
-                  title="Remove access"
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="truncate text-sm font-medium text-gray-900">{c.company || c.clientCode || 'Company'}</p>
+                    {c.role === 'OWNER' && (
+                      <Badge variant="warning"><Crown className="size-3" /> Owner</Badge>
+                    )}
+                    {c.isSelf && <span className="text-xs text-muted-foreground">(this account)</span>}
+                  </div>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {c.clientCode}{c.clientType === 'COMPANY' ? ' · Company' : ' · Individual'}
+                  </p>
+                </div>
+                <Link
+                  href={`/admin/clients/${c.id}`}
+                  className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-gray-400')}
+                  title="Open company"
                 >
-                  {removing === c.id ? <Loader2 className="animate-spin" /> : <Trash2 />}
-                </Button>
-              )}
-            </div>
-          ))}
-        </div>
+                  <ExternalLink />
+                </Link>
+                {!c.isSelf && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => removeCompany(c)}
+                    disabled={removing === c.id}
+                    className="text-gray-400 hover:bg-red-50 hover:text-red-600"
+                    title="Remove access"
+                  >
+                    {removing === c.id ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}</FilteredList>
       )}
     </div>
   )

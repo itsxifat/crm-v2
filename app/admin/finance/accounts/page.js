@@ -29,6 +29,8 @@ import { ConfirmDialog } from '@/components/finance/FinanceDialogs'
 import {
   ACCOUNT_GROUPS, FUND_GROUP_COLORS, formatAmount, fetchJson, accountSubtitle,
 } from '@/components/finance/accountTheme'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, inRange } from '@/lib/dateRange'
 
 function MoneyAccountsContent() {
   const router = useRouter()
@@ -45,6 +47,7 @@ function MoneyAccountsContent() {
   const [error, setError] = useState(null)
   const [showArchived, setShowArchived] = useState(false)
   const [search, setSearch] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
   const [group, setGroup] = useState('all')
   const [refreshKey, setRefreshKey] = useState(0)
 
@@ -92,11 +95,12 @@ function MoneyAccountsContent() {
     const q = search.trim().toLowerCase()
     return accounts.filter(a => {
       if (group !== 'all' && a.group !== group) return false
+      if (!inRange(a.openingDate ?? a.createdAt, range)) return false
       if (!q) return true
       return [a.name, a.code, a.bankName, a.branchName, a.accountName, a.last4, accountSubtitle(a), a.currency]
         .some(v => v && String(v).toLowerCase().includes(q))
     })
-  }, [accounts, search, group])
+  }, [accounts, search, group, range])
 
   const grouped = useMemo(() => ACCOUNT_GROUPS.map(g => {
     const list = filtered.filter(a => a.group === g.key)
@@ -225,6 +229,7 @@ function MoneyAccountsContent() {
             placeholder="Search…"
             className="w-full sm:w-64"
           />
+          <DateRange value={range} onChange={setRange} label="Opened any day" />
           <Tabs
             value={group}
             onChange={setGroup}

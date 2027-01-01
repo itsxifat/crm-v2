@@ -16,6 +16,7 @@ import { TAX_DEPRECIATION_CLASSES } from '@/lib/tax/catalog'
 import { DEPRECIATION_METHOD_LABELS, CATEGORY_TYPE_LABELS } from '@/lib/inventory/constants'
 import { cn } from '@/lib/utils'
 import { fetchJson, errorText } from '../../reports/_components/format'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const CLASS_KEYS = Object.keys(TAX_DEPRECIATION_CLASSES)
 
@@ -296,62 +297,64 @@ export default function CategoriesTab() {
         ) : visible.length === 0 ? (
           <EmptyState icon={Tags} title="No categories yet" />
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Category</TableHead>
-                <TableHead title="Sets the Third Schedule rate for the tax depreciation schedule">Tax class</TableHead>
-                <TableHead title="Drives the monthly depreciation run. Existing assets keep their settings.">Book depreciation</TableHead>
-                <TableHead>Rules</TableHead>
-                <TableHead className="text-right">In use</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map(c => (
-                <TableRow key={c.id} className={cn('align-top', !c.isActive && 'opacity-60')}>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-gray-700">{c.code}</span>
-                      <span className="font-medium text-gray-900">{c.name}</span>
-                      {!c.isActive && <span className="text-xs text-gray-400">(inactive)</span>}
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">{c.type === 'CONSUMABLE' ? 'Consumable' : 'Asset'}{c.description ? ` · ${c.description}` : ''}</p>
-                  </TableCell>
-                  <TableCell>
-                    <p className="whitespace-nowrap">{c.taxClassLabel}</p>
-                    <p className="text-xs text-muted-foreground">{c.taxRate}% {c.taxMethod === 'SL' ? 'straight-line' : 'WDV'}</p>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {c.type === 'CONSUMABLE' || c.depreciationMethod === 'NONE' ? <span className="text-gray-400">—</span> : (
-                      <>
-                        <p>{DEPRECIATION_METHOD_LABELS[c.depreciationMethod]}</p>
-                        <p className="text-xs text-muted-foreground">{c.usefulLifeMonths} months{c.residualPct ? ` · ${c.residualPct}% residual` : ''}{c.decliningRatePct ? ` · ${c.decliningRatePct}%/yr` : ''}</p>
-                      </>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap gap-1">
-                      {c.type !== 'CONSUMABLE' && <Flag on={c.capitalize} label="Capitalise" />}
-                      {c.type !== 'CONSUMABLE' && <Flag on={c.requiresAcknowledgement} label="Acknowledge" />}
-                      <Flag on={c.inputVatCreditable} label="Input VAT" />
-                    </div>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right tabular-nums">
-                    {c.type === 'CONSUMABLE' ? `${c.stockItemCount} item${c.stockItemCount === 1 ? '' : 's'}` : `${c.heldCount} held`}
-                    {c.type !== 'CONSUMABLE' && c.assetCount > c.heldCount && <p className="text-xs text-gray-400">{c.assetCount - c.heldCount} disposed</p>}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <ActionMenu items={[
-                      { label: 'Edit', icon: Pencil, onClick: () => setModal({ open: true, category: c }) },
-                      { label: c.isActive ? 'Deactivate' : 'Reactivate', icon: c.isActive ? Archive : ArchiveRestore, onClick: () => toggleActive(c) },
-                      { label: 'Delete', icon: Trash2, danger: true, onClick: () => remove(c) },
-                    ]} />
-                  </TableCell>
+          <FilteredList rows={visible} text={c => [c.code, c.name, c.description, c.taxClassLabel]} placeholder="Code or name…">{shown => (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Category</TableHead>
+                  <TableHead title="Sets the Third Schedule rate for the tax depreciation schedule">Tax class</TableHead>
+                  <TableHead title="Drives the monthly depreciation run. Existing assets keep their settings.">Book depreciation</TableHead>
+                  <TableHead>Rules</TableHead>
+                  <TableHead className="text-right">In use</TableHead>
+                  <TableHead />
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {shown.map(c => (
+                  <TableRow key={c.id} className={cn('align-top', !c.isActive && 'opacity-60')}>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-gray-700">{c.code}</span>
+                        <span className="font-medium text-gray-900">{c.name}</span>
+                        {!c.isActive && <span className="text-xs text-gray-400">(inactive)</span>}
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">{c.type === 'CONSUMABLE' ? 'Consumable' : 'Asset'}{c.description ? ` · ${c.description}` : ''}</p>
+                    </TableCell>
+                    <TableCell>
+                      <p className="whitespace-nowrap">{c.taxClassLabel}</p>
+                      <p className="text-xs text-muted-foreground">{c.taxRate}% {c.taxMethod === 'SL' ? 'straight-line' : 'WDV'}</p>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {c.type === 'CONSUMABLE' || c.depreciationMethod === 'NONE' ? <span className="text-gray-400">—</span> : (
+                        <>
+                          <p>{DEPRECIATION_METHOD_LABELS[c.depreciationMethod]}</p>
+                          <p className="text-xs text-muted-foreground">{c.usefulLifeMonths} months{c.residualPct ? ` · ${c.residualPct}% residual` : ''}{c.decliningRatePct ? ` · ${c.decliningRatePct}%/yr` : ''}</p>
+                        </>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        {c.type !== 'CONSUMABLE' && <Flag on={c.capitalize} label="Capitalise" />}
+                        {c.type !== 'CONSUMABLE' && <Flag on={c.requiresAcknowledgement} label="Acknowledge" />}
+                        <Flag on={c.inputVatCreditable} label="Input VAT" />
+                      </div>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      {c.type === 'CONSUMABLE' ? `${c.stockItemCount} item${c.stockItemCount === 1 ? '' : 's'}` : `${c.heldCount} held`}
+                      {c.type !== 'CONSUMABLE' && c.assetCount > c.heldCount && <p className="text-xs text-gray-400">{c.assetCount - c.heldCount} disposed</p>}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <ActionMenu items={[
+                        { label: 'Edit', icon: Pencil, onClick: () => setModal({ open: true, category: c }) },
+                        { label: c.isActive ? 'Deactivate' : 'Reactivate', icon: c.isActive ? Archive : ArchiveRestore, onClick: () => toggleActive(c) },
+                        { label: 'Delete', icon: Trash2, danger: true, onClick: () => remove(c) },
+                      ]} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}</FilteredList>
         )}
       </Card>
 

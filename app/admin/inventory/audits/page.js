@@ -20,6 +20,8 @@ import { InventoryBadge } from '@/components/inventory/AssetStatusBadge'
 import { usePermission } from '@/components/auth/Can'
 import { AUDIT_STATUS_META } from '@/lib/inventory/constants'
 import { cn } from '@/lib/utils'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' }) : '—'
 
@@ -218,6 +220,7 @@ export default function AuditsPage() {
   const [error, setError]     = useState('')
   const [status, setStatus]   = useState('')
   const [search, setSearch]   = useState('')
+  const [range, setRange]     = useState(NO_RANGE)
   const [page, setPage]       = useState(1)
   const [newOpen, setNewOpen] = useState(false)
   const loadSeq = useRef(0)
@@ -230,6 +233,7 @@ export default function AuditsPage() {
       const p = new URLSearchParams({ page: String(page), limit: '20' })
       if (status) p.set('status', status)
       if (search.trim()) p.set('search', search.trim())
+      addRange(p, range)
       const res = await fetch(`/api/inventory/audits?${p}`)
       const json = await res.json()
       if (id !== loadSeq.current) return
@@ -241,7 +245,7 @@ export default function AuditsPage() {
     } finally {
       if (id === loadSeq.current) setLoading(false)
     }
-  }, [page, status, search])
+  }, [page, status, search, range])
 
   useEffect(() => { load() }, [load])
 
@@ -328,6 +332,7 @@ export default function AuditsPage() {
           tabs={STATUS_TABS.map(t => ({ value: t.value, label: t.label, count: meta ? (t.value ? counts[t.value] ?? 0 : totalAll) : null }))}
         />
         <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1) }} placeholder="Search…" className="w-full sm:w-64" />
+        <DateRange value={range} onChange={r => { setRange(r); setPage(1) }} label="Started any day" />
         <Button variant="ghost" size="icon-sm" onClick={load} disabled={loading} aria-label="Refresh" className="ml-auto text-gray-500">
           <RefreshCw className={cn(loading && 'animate-spin')} />
         </Button>
@@ -337,7 +342,7 @@ export default function AuditsPage() {
         {error ? (
           <EmptyState icon={CircleAlert} title="Couldn’t load audits" description={error}
             action={<Button variant="outline" onClick={load}><RefreshCw /> Try again</Button>} />
-        ) : !loading && rows.length === 0 && !status && !search ? (
+        ) : !loading && rows.length === 0 && !status && !search && !range.from && !range.to ? (
           <EmptyState icon={ClipboardCheck} title="No audits yet"
             action={canRun ? <Button variant="outline" onClick={() => setNewOpen(true)}><Plus /> New audit</Button> : null} />
         ) : (

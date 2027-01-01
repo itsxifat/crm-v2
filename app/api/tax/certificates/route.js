@@ -21,6 +21,7 @@ import {
 } from '../entries/_lib/certificates'
 import { codeContains, codeEquals } from '@/lib/codes'
 import { z } from 'zod'
+import { rangeFromParams } from '@/lib/dateRange'
 
 const TYPES_FOR = {
   COLLECT: { VDS: ['VDS_RECEIVABLE'], TDS: ['TDS_RECEIVABLE'], ALL: ['VDS_RECEIVABLE', 'TDS_RECEIVABLE'] },
@@ -107,6 +108,9 @@ export async function GET(request) {
         ...(code ? [{ documentNo: code }, { entryNo: code }, { 'certificate.number': code }] : []),
       ]
     }
+    const { range, error: rangeError } = rangeFromParams(sp)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) filter.date = range
     // Exact certificate number, separators and case ignored (old printed numbers keep working).
     const certNo = sp.get('certificateNo')?.trim()
     if (certNo) filter['certificate.number'] = codeEquals(certNo) ?? certNo

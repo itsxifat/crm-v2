@@ -16,6 +16,7 @@ import {
   salaryForPeriod, isValidPeriod, round2,
 } from '@/lib/hr/salaryRevisions'
 import { z } from 'zod'
+import { rangeFromParams } from '@/lib/dateRange'
 
 const VIEW_PERMS = ['hr.salary.revise', 'hr.salary.approve', 'pii.financial.view']
 const fail = (error, status) => NextResponse.json({ error }, { status })
@@ -36,6 +37,9 @@ export async function GET(request) {
 
     const filter = {}
     if (status !== 'all') filter.status = status
+    const { range, error: rangeError } = rangeFromParams(sp)
+    if (rangeError) return fail(rangeError, 400)
+    if (range) filter.createdAt = range
     if (sp.get('employeeId')) {
       if (!isValidObjectId(sp.get('employeeId'))) return fail('Invalid employee', 400)
       filter.employeeId = sp.get('employeeId')

@@ -16,6 +16,7 @@ import { TaxPill, DaysLeftBadge } from '@/components/tax/TaxBadges'
 import { useTaxData } from '@/components/tax/useTaxData'
 import { tk, fmtDay, fetchJson, todayKey, payeeTypeLabel } from '@/components/tax/taxUi'
 import { cn } from '@/lib/utils'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 function FileReturnModal({ open, onOpenChange, quarter, filing, pending, onSaved }) {
   const [filedAt, setFiledAt] = useState(todayKey())
@@ -208,35 +209,37 @@ export default function WhtReturnTab({ initialQuarter = null }) {
             {showPayees ? <ChevronUp className="size-4 text-gray-400" /> : <ChevronDown className="size-4 text-gray-400" />}
           </button>
           {showPayees && (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Section</TableHead>
-                  <TableHead>Payee</TableHead>
-                  <TableHead>TIN</TableHead>
-                  <TableHead className="text-right">Payments</TableHead>
-                  <TableHead className="text-right">Amount paid</TableHead>
-                  <TableHead className="text-right">Tax deducted</TableHead>
-                  <TableHead className="text-right">Deposited</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.payees.map((p, i) => (
-                  <TableRow key={`${p.code}-${p.partyName}-${i}`}>
-                    <TableCell className="whitespace-nowrap text-gray-600">s.{p.section} <span className="font-mono text-[11px] text-gray-400">{p.code}</span></TableCell>
-                    <TableCell className="min-w-[160px]">
-                      <p className="font-medium text-gray-900">{p.partyName}</p>
-                      <p className="text-[11px] text-muted-foreground">{payeeTypeLabel(p.payeeType)}{p.higherRateCount ? ` · ${p.higherRateCount} at higher rate` : ''}</p>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-gray-600">{p.partyTin || <span className="font-sans text-amber-700">missing</span>}</TableCell>
-                    <TableCell className="text-right tabular-nums">{p.count}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">{tk(p.base)}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right font-medium tabular-nums text-gray-900">{tk(p.deducted)}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">{tk(p.deposited)}{p.pending > 0.005 && <span className="block text-[11px] text-red-600">{tk(p.pending)} pending</span>}</TableCell>
+            <FilteredList rows={data.payees} text={p => [p.section, p.code, p.partyName, p.partyTin]} placeholder="Payee, TIN or section…">{shown => (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Section</TableHead>
+                    <TableHead>Payee</TableHead>
+                    <TableHead>TIN</TableHead>
+                    <TableHead className="text-right">Payments</TableHead>
+                    <TableHead className="text-right">Amount paid</TableHead>
+                    <TableHead className="text-right">Tax deducted</TableHead>
+                    <TableHead className="text-right">Deposited</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {shown.map((p, i) => (
+                    <TableRow key={`${p.code}-${p.partyName}-${i}`}>
+                      <TableCell className="whitespace-nowrap text-gray-600">s.{p.section} <span className="font-mono text-[11px] text-gray-400">{p.code}</span></TableCell>
+                      <TableCell className="min-w-[160px]">
+                        <p className="font-medium text-gray-900">{p.partyName}</p>
+                        <p className="text-[11px] text-muted-foreground">{payeeTypeLabel(p.payeeType)}{p.higherRateCount ? ` · ${p.higherRateCount} at higher rate` : ''}</p>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-gray-600">{p.partyTin || <span className="font-sans text-amber-700">missing</span>}</TableCell>
+                      <TableCell className="text-right tabular-nums">{p.count}</TableCell>
+                      <TableCell className="whitespace-nowrap text-right tabular-nums">{tk(p.base)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-right font-medium tabular-nums text-gray-900">{tk(p.deducted)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-right tabular-nums">{tk(p.deposited)}{p.pending > 0.005 && <span className="block text-[11px] text-red-600">{tk(p.pending)} pending</span>}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}</FilteredList>
           )}
         </Card>
       )}

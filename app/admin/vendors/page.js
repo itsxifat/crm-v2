@@ -23,6 +23,8 @@ import Pagination from '@/components/ui/Pagination'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { Input, Textarea, NativeSelect, Field } from '@/components/ui/Input'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
 const fmt     = (n) => `৳ ${(Number(n) || 0).toLocaleString('en-BD', { minimumFractionDigits: 2 })}`
@@ -934,6 +936,7 @@ export default function VendorsPage() {
   const [loading,      setLoading]      = useState(true)
   const [search,       setSearch]       = useState('')
   const [page,         setPage]         = useState(1)
+  const [range, setRange] = useState(NO_RANGE)
   const [total,        setTotal]        = useState(0)
   const [serviceTypes, setServiceTypes] = useState([])
   const [addModal,     setAddModal]     = useState(false)
@@ -959,6 +962,7 @@ export default function VendorsPage() {
     setLoading(true)
     try {
       const params = new URLSearchParams({ page, limit })
+      addRange(params, range)
       if (search) params.set('search', search)
       const res  = await fetch(`/api/vendors?${params}`)
       const json = await res.json()
@@ -966,7 +970,7 @@ export default function VendorsPage() {
       setTotal(json.meta?.total ?? 0)
     } catch { toast.error('Failed to load vendors') }
     finally { setLoading(false) }
-  }, [page, search])
+  }, [page, search, range])
 
   useEffect(() => { load() }, [load])
   useEffect(() => { setPage(1) }, [search])
@@ -1000,6 +1004,7 @@ export default function VendorsPage() {
           placeholder="Search vendors or BIN…"
           className="w-full sm:w-72"
         />
+        <DateRange value={range} onChange={r => { setRange(r); setPage(1) }} label="Added any day" />
       </div>
 
       {/* Table */}
@@ -1009,7 +1014,7 @@ export default function VendorsPage() {
         ) : vendors.length === 0 ? (
           <EmptyState
             icon={Building2}
-            title={search ? 'No results' : 'No vendors yet'}
+            title={search || range.from || range.to ? 'No results' : 'No vendors yet'}
             action={!search && (
               <Button variant="outline" size="sm" onClick={() => setAddModal(true)}>
                 <Plus /> New vendor

@@ -23,6 +23,8 @@ import {
   CERT_STATUS_META, DEPOSIT_STATUS_META,
 } from '@/components/tax/taxUi'
 import { cn } from '@/lib/utils'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const NOTE_ENTRY_TYPES = ['CREDIT_NOTE', 'DEBIT_NOTE']
 
@@ -48,6 +50,7 @@ function TaxLedger() {
   const fyOptions = useMemo(() => fiscalYearOptions(5), [])
 
   const [search, setSearch] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
   const [entryType, setEntryType] = useState(() => {
     const t = sp.get('entryType')
     return ENTRY_TYPE_OPTIONS.some(o => o.value === t) ? t : ''
@@ -81,10 +84,11 @@ function TaxLedger() {
   if (certificateStatus) params.set('certificateStatus', certificateStatus)
   if (depositStatus) params.set('depositStatus', depositStatus)
   if (opening) params.set('isOpening', opening)
+  addRange(params, range)
   const { json, loading, error, reload } = useTaxData(`/api/tax/entries?${params.toString()}`)
   const rows = json?.data ?? []
 
-  const filterKey = [search, entryType, status, fy, period, certificateStatus, depositStatus, opening].join('|')
+  const filterKey = [search, entryType, status, fy, period, certificateStatus, depositStatus, opening, range.from, range.to].join('|')
   const lastKey = useRef(filterKey)
   useEffect(() => {
     if (lastKey.current !== filterKey) { lastKey.current = filterKey; setPage(1) }
@@ -94,7 +98,7 @@ function TaxLedger() {
   csvParams.delete('page'); csvParams.delete('limit'); csvParams.set('format', 'csv')
 
   const allowedTypes = MANUAL_ENTRY_TYPES.filter(t => can(t.perm)).map(t => t.value)
-  const filtersActive = !!(search || entryType || status !== 'ACTIVE' || fy || period || certificateStatus || depositStatus || opening)
+  const filtersActive = !!(search || entryType || status !== 'ACTIVE' || fy || period || certificateStatus || depositStatus || opening || range.from || range.to)
 
   function closeDetail(o) {
     if (o) return
@@ -176,6 +180,7 @@ function TaxLedger() {
 
       <div className="flex flex-wrap items-center gap-2">
         <SearchInput value={search} onChange={setSearch} placeholder="Search…" className="w-full sm:w-64" />
+        <DateRange value={range} onChange={setRange} label="Any date" />
         <NativeSelect className="w-full sm:w-auto" value={entryType} onChange={e => setEntryType(e.target.value)} aria-label="Entry type">
           <option value="">All types</option>
           {ENTRY_TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -203,7 +208,7 @@ function TaxLedger() {
         </NativeSelect>
         {filtersActive && (
           <Button variant="ghost" onClick={() => {
-            setSearch(''); setEntryType(''); setStatus('ACTIVE'); setFy(''); setPeriod(''); setCertificateStatus(''); setDepositStatus(''); setOpening('')
+            setSearch(''); setEntryType(''); setStatus('ACTIVE'); setFy(''); setPeriod(''); setCertificateStatus(''); setDepositStatus(''); setOpening(''); setRange(NO_RANGE)
           }}>Reset</Button>
         )}
         <Button variant="outline" size="icon" className="ml-auto" onClick={reload} aria-label="Refresh" title="Refresh">

@@ -10,6 +10,7 @@ import { maskList, maskDoc, VENDOR_PII } from '@/lib/pii'
 import { requirePerm, canDo, canDoAny } from '@/lib/rbac'
 import { BIN_REGEX, TIN_REGEX, normalizeBin } from '@/lib/tax/catalog'
 import { z } from 'zod'
+import { rangeFromParams } from '@/lib/dateRange'
 
 // ── Tax identity (blank ⇒ null) ───────────────────────────────────────────────
 const blankToNull = v => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v)
@@ -71,11 +72,14 @@ export async function GET(request) {
     const limit  = parseInt(searchParams.get('limit') ?? '20', 10)
     const skip   = (page - 1) * limit
 
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    const filter = range ? { createdAt: range } : {}
     let vendors, total
     if (search) {
       // contactName/email are masked without pii.contact.view — don't let search reveal them.
       ;({ docs: vendors, total } = await searchEncrypted(Vendor, {
-        baseFilter: {}, search,
+        baseFilter: filter, search,
         // BIN is a public business identifier; the e-TIN is identity PII.
         fields: [
           ...(canDo(session, 'pii.contact.view') ? ['company', 'contactName', 'email'] : ['company']),
@@ -86,8 +90,8 @@ export async function GET(request) {
       }))
     } else {
       ;[vendors, total] = await Promise.all([
-        Vendor.find({}).skip(skip).limit(limit).sort({ createdAt: -1 }),
-        Vendor.countDocuments({}),
+        Vendor.find(filter).skip(skip).limit(limit).sort({ createdAt: -1 }),
+        Vendor.countDocuments(filter),
       ])
     }
 

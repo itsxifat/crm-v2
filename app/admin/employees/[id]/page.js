@@ -34,6 +34,7 @@ import {
   ACK_META, RECOVERY_STATUS_META, RECOVERY_METHOD_LABELS, DAMAGE_CAUSE_LABELS, CONDITION_OPTIONS,
 } from '@/lib/inventory/constants'
 import { cn } from '@/lib/utils'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -541,62 +542,64 @@ function AssetsTab({ empId, empName }) {
             action={canAssign ? <Button variant="outline" size="sm" onClick={() => setAssignOpen(true)}>Assign from stock</Button> : undefined}
           />
         ) : (
-          <Table className="min-w-[760px]">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Asset</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Condition</TableHead>
-                <TableHead>Acknowledgement</TableHead>
-                <TableHead>Issued</TableHead>
-                {canViewFinancials && <TableHead className="text-right">Book value</TableHead>}
-                <TableHead><span className="sr-only">Actions</span></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {assets.map(a => {
-                const ack = a.acknowledgement?.status ?? 'NOT_REQUIRED'
-                return (
-                  <TableRow key={a.id}>
-                    <TableCell>
-                      {tagCell(a)}
-                      <p className="text-sm text-gray-900">{a.name}</p>
-                      <p className="text-xs text-muted-foreground">{[a.category?.name, [a.brand, a.model].filter(Boolean).join(' '), a.serialNumber ? `S/N ${a.serialNumber}` : null].filter(Boolean).join(' · ')}</p>
-                    </TableCell>
-                    <TableCell><AssetStatusBadge status={a.status} /></TableCell>
-                    <TableCell><AssetConditionBadge condition={a.condition} /></TableCell>
-                    <TableCell>
-                      {ack === 'NOT_REQUIRED'
-                        ? <span className="text-xs text-muted-foreground">Not required</span>
-                        : <InventoryBadge label={ACK_META[ack]?.label ?? ack} color={ACK_META[ack]?.color ?? 'gray'} />}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-xs">
-                      <p className="text-gray-700 tabular-nums">{fmtDate(a.assignedAt)}</p>
-                      {a.expectedReturnDate && (
-                        <p className={a.overdue ? 'font-medium text-red-600' : 'text-muted-foreground'}>Return by {fmtDate(a.expectedReturnDate)}</p>
-                      )}
-                    </TableCell>
-                    {canViewFinancials && (
-                      <TableCell className="whitespace-nowrap text-right"><TkAmt value={a.bookValue} /></TableCell>
-                    )}
-                    <TableCell>
-                      <div className="flex items-center justify-end gap-1">
-                        <a href={`/api/my-assets/${a.id}/handover`} target="_blank" rel="noreferrer" title="Print handover form"
-                          className={iconLink} aria-label={`Print handover form for ${a.assetTag}`}>
-                          <Printer className="size-4" />
-                        </a>
-                        {canAssign && a.status === 'ASSIGNED' && (
-                          <Button variant="outline" size="xs" onClick={() => setReturnTarget(a)}>
-                            <Undo2 className="size-3.5" /> Return
-                          </Button>
+          <FilteredList rows={assets} text={a => [a.assetTag, a.name, a.category?.name, a.brand, a.model, a.serialNumber]} date={a => a.assignedAt ?? a.issuedAt} placeholder="Tag, name or serial…" dateLabel="Issued any day">{shown => (
+            <Table className="min-w-[760px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Asset</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Condition</TableHead>
+                  <TableHead>Acknowledgement</TableHead>
+                  <TableHead>Issued</TableHead>
+                  {canViewFinancials && <TableHead className="text-right">Book value</TableHead>}
+                  <TableHead><span className="sr-only">Actions</span></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map(a => {
+                  const ack = a.acknowledgement?.status ?? 'NOT_REQUIRED'
+                  return (
+                    <TableRow key={a.id}>
+                      <TableCell>
+                        {tagCell(a)}
+                        <p className="text-sm text-gray-900">{a.name}</p>
+                        <p className="text-xs text-muted-foreground">{[a.category?.name, [a.brand, a.model].filter(Boolean).join(' '), a.serialNumber ? `S/N ${a.serialNumber}` : null].filter(Boolean).join(' · ')}</p>
+                      </TableCell>
+                      <TableCell><AssetStatusBadge status={a.status} /></TableCell>
+                      <TableCell><AssetConditionBadge condition={a.condition} /></TableCell>
+                      <TableCell>
+                        {ack === 'NOT_REQUIRED'
+                          ? <span className="text-xs text-muted-foreground">Not required</span>
+                          : <InventoryBadge label={ACK_META[ack]?.label ?? ack} color={ACK_META[ack]?.color ?? 'gray'} />}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs">
+                        <p className="text-gray-700 tabular-nums">{fmtDate(a.assignedAt)}</p>
+                        {a.expectedReturnDate && (
+                          <p className={a.overdue ? 'font-medium text-red-600' : 'text-muted-foreground'}>Return by {fmtDate(a.expectedReturnDate)}</p>
                         )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
+                      </TableCell>
+                      {canViewFinancials && (
+                        <TableCell className="whitespace-nowrap text-right"><TkAmt value={a.bookValue} /></TableCell>
+                      )}
+                      <TableCell>
+                        <div className="flex items-center justify-end gap-1">
+                          <a href={`/api/my-assets/${a.id}/handover`} target="_blank" rel="noreferrer" title="Print handover form"
+                            className={iconLink} aria-label={`Print handover form for ${a.assetTag}`}>
+                            <Printer className="size-4" />
+                          </a>
+                          {canAssign && a.status === 'ASSIGNED' && (
+                            <Button variant="outline" size="xs" onClick={() => setReturnTarget(a)}>
+                              <Undo2 className="size-3.5" /> Return
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          )}</FilteredList>
         )}
       </Card>
 
@@ -611,67 +614,69 @@ function AssetsTab({ empId, empName }) {
         {damageCases.length === 0 ? (
           <p className="px-5 pb-8 pt-3 text-center text-sm text-muted-foreground">No damage or loss recorded</p>
         ) : (
-          <Table className="min-w-[760px]">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Asset</TableHead>
-                <TableHead>What happened</TableHead>
-                <TableHead>Liability</TableHead>
-                <TableHead>Recovery</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {damageCases.map(c => {
-                const rec = c.recovery
-                const recMeta = rec?.status ? RECOVERY_STATUS_META[rec.status] : null
-                return (
-                  <TableRow key={c.id} className="align-top">
-                    <TableCell className="whitespace-nowrap align-top text-xs tabular-nums">{fmtDate(c.date)}</TableCell>
-                    <TableCell className="align-top">
-                      {c.asset ? (canOpenAsset
-                        ? <Link href={`/admin/inventory/assets/${c.asset.id}`} className={tagLink}>{c.asset.assetTag}</Link>
-                        : <span className="font-mono text-xs text-gray-500">{c.asset.assetTag}</span>) : '—'}
-                      <p className="text-xs text-muted-foreground">{c.asset?.name}</p>
-                    </TableCell>
-                    <TableCell className="align-top">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm text-gray-900">{CASE_TYPE_LABEL(c)}</span>
-                        {c.cause && c.cause !== 'UNKNOWN' && <span className="text-xs text-muted-foreground">· {DAMAGE_CAUSE_LABELS[c.cause] ?? c.cause}</span>}
-                        {c.reportedByEmployee && (
-                          <Badge variant="default"><Flag className="size-3" /> Self-reported</Badge>
-                        )}
-                        {c.awaitingAssessment && <Badge variant="orange">Awaiting assessment</Badge>}
-                      </div>
-                      {c.description && <p className="mt-0.5 max-w-sm text-xs text-muted-foreground">{c.description}</p>}
-                      {c.gdNumber && <p className="mt-0.5 text-xs text-muted-foreground">GD no. {c.gdNumber}</p>}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap align-top text-xs">
-                      {c.isResponsible ? <p className="text-gray-900">Held responsible{c.liabilityPct != null ? ` (${c.liabilityPct}%)` : ''}</p> : <p className="text-gray-400">—</p>}
-                      {canViewFinancials && c.assessedLoss != null && <p>Loss <TkAmt value={c.assessedLoss} /></p>}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap align-top text-xs">
-                      {rec ? (
-                        <div className="space-y-1">
-                          {recMeta && <InventoryBadge label={recMeta.label} color={recMeta.color} />}
-                          <p className="text-muted-foreground">
-                            {RECOVERY_METHOD_LABELS[rec.method] ?? rec.method ?? ''}
-                            {canViewFinancials && rec.amount != null ? <> · <TkAmt value={rec.amount} /></> : null}
-                          </p>
-                          {canViewFinancials && Number(rec.recoveredAmount) > 0 && rec.status !== 'RECOVERED' && (
-                            <p className="text-muted-foreground">
-                              Recovered <TkAmt value={rec.recoveredAmount} />
-                              {rec.status === 'PENDING' && Number(rec.outstanding) > 0 ? <> · balance <TkAmt value={rec.outstanding} /></> : null}
-                            </p>
+          <FilteredList rows={damageCases} text={c => [c.asset?.assetTag, c.asset?.name, CASE_TYPE_LABEL(c), c.cause, c.description]} date={c => c.date} placeholder="Asset or what happened…" dateLabel="Any day">{shown => (
+            <Table className="min-w-[760px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Asset</TableHead>
+                  <TableHead>What happened</TableHead>
+                  <TableHead>Liability</TableHead>
+                  <TableHead>Recovery</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map(c => {
+                  const rec = c.recovery
+                  const recMeta = rec?.status ? RECOVERY_STATUS_META[rec.status] : null
+                  return (
+                    <TableRow key={c.id} className="align-top">
+                      <TableCell className="whitespace-nowrap align-top text-xs tabular-nums">{fmtDate(c.date)}</TableCell>
+                      <TableCell className="align-top">
+                        {c.asset ? (canOpenAsset
+                          ? <Link href={`/admin/inventory/assets/${c.asset.id}`} className={tagLink}>{c.asset.assetTag}</Link>
+                          : <span className="font-mono text-xs text-gray-500">{c.asset.assetTag}</span>) : '—'}
+                        <p className="text-xs text-muted-foreground">{c.asset?.name}</p>
+                      </TableCell>
+                      <TableCell className="align-top">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm text-gray-900">{CASE_TYPE_LABEL(c)}</span>
+                          {c.cause && c.cause !== 'UNKNOWN' && <span className="text-xs text-muted-foreground">· {DAMAGE_CAUSE_LABELS[c.cause] ?? c.cause}</span>}
+                          {c.reportedByEmployee && (
+                            <Badge variant="default"><Flag className="size-3" /> Self-reported</Badge>
                           )}
+                          {c.awaitingAssessment && <Badge variant="orange">Awaiting assessment</Badge>}
                         </div>
-                      ) : <span className="text-gray-400">—</span>}
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
+                        {c.description && <p className="mt-0.5 max-w-sm text-xs text-muted-foreground">{c.description}</p>}
+                        {c.gdNumber && <p className="mt-0.5 text-xs text-muted-foreground">GD no. {c.gdNumber}</p>}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap align-top text-xs">
+                        {c.isResponsible ? <p className="text-gray-900">Held responsible{c.liabilityPct != null ? ` (${c.liabilityPct}%)` : ''}</p> : <p className="text-gray-400">—</p>}
+                        {canViewFinancials && c.assessedLoss != null && <p>Loss <TkAmt value={c.assessedLoss} /></p>}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap align-top text-xs">
+                        {rec ? (
+                          <div className="space-y-1">
+                            {recMeta && <InventoryBadge label={recMeta.label} color={recMeta.color} />}
+                            <p className="text-muted-foreground">
+                              {RECOVERY_METHOD_LABELS[rec.method] ?? rec.method ?? ''}
+                              {canViewFinancials && rec.amount != null ? <> · <TkAmt value={rec.amount} /></> : null}
+                            </p>
+                            {canViewFinancials && Number(rec.recoveredAmount) > 0 && rec.status !== 'RECOVERED' && (
+                              <p className="text-muted-foreground">
+                                Recovered <TkAmt value={rec.recoveredAmount} />
+                                {rec.status === 'PENDING' && Number(rec.outstanding) > 0 ? <> · balance <TkAmt value={rec.outstanding} /></> : null}
+                              </p>
+                            )}
+                          </div>
+                        ) : <span className="text-gray-400">—</span>}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          )}</FilteredList>
         )}
       </Card>
 
@@ -686,31 +691,33 @@ function AssetsTab({ empId, empName }) {
         {(consumables?.items ?? []).length === 0 ? (
           <p className="px-5 pb-8 pt-3 text-center text-sm text-muted-foreground">No supplies issued yet</p>
         ) : (
-          <Table className="min-w-[560px]">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Item</TableHead>
-                <TableHead className="text-right">Issued</TableHead>
-                <TableHead className="text-right">Returned</TableHead>
-                <TableHead>Last issued</TableHead>
-                {canViewFinancials && <TableHead className="text-right">Value</TableHead>}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {consumables.items.map((i, idx) => (
-                <TableRow key={i.stockItem?.id ?? idx}>
-                  <TableCell className="py-2.5">
-                    <p className="text-gray-900">{i.stockItem?.name ?? '—'}</p>
-                    {i.stockItem?.sku && <p className="font-mono text-xs text-muted-foreground">{i.stockItem.sku}</p>}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap py-2.5 text-right tabular-nums">{i.issued} {i.stockItem?.unit ?? ''}</TableCell>
-                  <TableCell className="whitespace-nowrap py-2.5 text-right text-gray-500 tabular-nums">{i.returned || '—'}</TableCell>
-                  <TableCell className="whitespace-nowrap py-2.5 text-xs text-gray-500 tabular-nums">{fmtDate(i.lastIssuedAt)}</TableCell>
-                  {canViewFinancials && <TableCell className="whitespace-nowrap py-2.5 text-right"><TkAmt value={i.value} /></TableCell>}
+          <FilteredList rows={consumables.items} text={i => [i.stockItem?.name, i.stockItem?.sku]} date={i => i.lastIssuedAt} placeholder="Item…" dateLabel="Issued any day">{shown => (
+            <Table className="min-w-[560px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Item</TableHead>
+                  <TableHead className="text-right">Issued</TableHead>
+                  <TableHead className="text-right">Returned</TableHead>
+                  <TableHead>Last issued</TableHead>
+                  {canViewFinancials && <TableHead className="text-right">Value</TableHead>}
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {shown.map((i, idx) => (
+                  <TableRow key={i.stockItem?.id ?? idx}>
+                    <TableCell className="py-2.5">
+                      <p className="text-gray-900">{i.stockItem?.name ?? '—'}</p>
+                      {i.stockItem?.sku && <p className="font-mono text-xs text-muted-foreground">{i.stockItem.sku}</p>}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap py-2.5 text-right tabular-nums">{i.issued} {i.stockItem?.unit ?? ''}</TableCell>
+                    <TableCell className="whitespace-nowrap py-2.5 text-right text-gray-500 tabular-nums">{i.returned || '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap py-2.5 text-xs text-gray-500 tabular-nums">{fmtDate(i.lastIssuedAt)}</TableCell>
+                    {canViewFinancials && <TableCell className="whitespace-nowrap py-2.5 text-right"><TkAmt value={i.value} /></TableCell>}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}</FilteredList>
         )}
       </Card>
 
@@ -720,18 +727,20 @@ function AssetsTab({ empId, empName }) {
           <CardHeader className="pb-3">
             <CardTitle>Previously returned</CardTitle>
           </CardHeader>
-          <ul className="divide-y divide-gray-100 border-t border-gray-100">
-            {returned.map(r => (
-              <li key={r.id} className="flex flex-wrap items-center gap-2 px-5 py-2.5 text-sm">
-                {r.asset ? (canOpenAsset
-                  ? <Link href={`/admin/inventory/assets/${r.asset.id}`} className={tagLink}>{r.asset.assetTag}</Link>
-                  : <span className="font-mono text-xs text-gray-500">{r.asset.assetTag}</span>) : null}
-                <span className="text-gray-900">{r.asset?.name ?? '—'}</span>
-                {r.condition && <AssetConditionBadge condition={r.condition} />}
-                <span className="text-xs text-muted-foreground sm:ml-auto">{fmtDate(r.date)}{r.by ? ` · ${r.by}` : ''}</span>
-              </li>
-            ))}
-          </ul>
+          <FilteredList rows={returned} text={r => [r.asset?.assetTag, r.asset?.name, r.by]} date={r => r.date} placeholder="Asset…" dateLabel="Returned any day" className="border-t border-gray-100 px-5 py-3">{shown => (
+            <ul className="divide-y divide-gray-100 border-t border-gray-100">
+              {shown.map(r => (
+                <li key={r.id} className="flex flex-wrap items-center gap-2 px-5 py-2.5 text-sm">
+                  {r.asset ? (canOpenAsset
+                    ? <Link href={`/admin/inventory/assets/${r.asset.id}`} className={tagLink}>{r.asset.assetTag}</Link>
+                    : <span className="font-mono text-xs text-gray-500">{r.asset.assetTag}</span>) : null}
+                  <span className="text-gray-900">{r.asset?.name ?? '—'}</span>
+                  {r.condition && <AssetConditionBadge condition={r.condition} />}
+                  <span className="text-xs text-muted-foreground sm:ml-auto">{fmtDate(r.date)}{r.by ? ` · ${r.by}` : ''}</span>
+                </li>
+              ))}
+            </ul>
+          )}</FilteredList>
         </Card>
       )}
 
@@ -1365,29 +1374,31 @@ export default function EmployeeProfilePage() {
           {tasks.length === 0 ? (
             <EmptyState title="No tasks yet" />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Task</TableHead>
-                  <TableHead>Project</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Due</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {tasks.map(t => {
-                  const sm = TASK_STATUS_META[t.status] ?? { label: t.status, variant: 'default' }
-                  return (
-                    <TableRow key={t._id}>
-                      <TableCell className="text-gray-900">{t.title ?? '—'}</TableCell>
-                      <TableCell className="text-gray-500">{t.projectId?.name ?? '—'}</TableCell>
-                      <TableCell><Badge variant={sm.variant}>{sm.label}</Badge></TableCell>
-                      <TableCell className="text-gray-500 tabular-nums">{fmtDate(t.dueDate)}</TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
+            <FilteredList rows={tasks} text={t => [t.title, t.projectId?.name, t.projectId?.projectCode, t.status]} date={t => t.dueDate} placeholder="Task or project…" dateLabel="Due any day">{shown => (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Task</TableHead>
+                    <TableHead>Project</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Due</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {shown.map(t => {
+                    const sm = TASK_STATUS_META[t.status] ?? { label: t.status, variant: 'default' }
+                    return (
+                      <TableRow key={t.id ?? t._id}>
+                        <TableCell className="text-gray-900">{t.title ?? '—'}</TableCell>
+                        <TableCell className="text-gray-500">{t.projectId?.name ?? '—'}</TableCell>
+                        <TableCell><Badge variant={sm.variant}>{sm.label}</Badge></TableCell>
+                        <TableCell className="text-gray-500 tabular-nums">{fmtDate(t.dueDate)}</TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            )}</FilteredList>
           )}
         </Card>
       )}
@@ -1398,34 +1409,36 @@ export default function EmployeeProfilePage() {
           {attend.length === 0 ? (
             <EmptyState title="No attendance yet" />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Check in</TableHead>
-                  <TableHead>Check out</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {attend.map(a => (
-                  <TableRow key={a._id}>
-                    <TableCell className="text-gray-900 tabular-nums">{fmtDate(a.date)}</TableCell>
-                    <TableCell className="tabular-nums">{a.checkIn ? new Date(a.checkIn).toLocaleTimeString('en-BD', { hour: '2-digit', minute: '2-digit' }) : '—'}</TableCell>
-                    <TableCell className="tabular-nums">{a.checkOut ? new Date(a.checkOut).toLocaleTimeString('en-BD', { hour: '2-digit', minute: '2-digit' }) : '—'}</TableCell>
-                    <TableCell>
-                      {a.status === 'PRESENT' ? (
-                        <Badge variant="success">Present</Badge>
-                      ) : a.status === 'ABSENT' ? (
-                        <Badge variant="danger">Absent</Badge>
-                      ) : (
-                        <Badge variant="warning">{a.status ? prettyEnum(a.status) : 'Unknown'}</Badge>
-                      )}
-                    </TableCell>
+            <FilteredList rows={attend} text={a => [a.status, fmtDate(a.date)]} date={a => a.date} placeholder="Present, absent, late…" dateLabel="Any day">{shown => (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Check in</TableHead>
+                    <TableHead>Check out</TableHead>
+                    <TableHead>Status</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {shown.map(a => (
+                    <TableRow key={a.id ?? a._id}>
+                      <TableCell className="text-gray-900 tabular-nums">{fmtDate(a.date)}</TableCell>
+                      <TableCell className="tabular-nums">{a.checkIn ? new Date(a.checkIn).toLocaleTimeString('en-BD', { hour: '2-digit', minute: '2-digit' }) : '—'}</TableCell>
+                      <TableCell className="tabular-nums">{a.checkOut ? new Date(a.checkOut).toLocaleTimeString('en-BD', { hour: '2-digit', minute: '2-digit' }) : '—'}</TableCell>
+                      <TableCell>
+                        {a.status === 'PRESENT' ? (
+                          <Badge variant="success">Present</Badge>
+                        ) : a.status === 'ABSENT' ? (
+                          <Badge variant="danger">Absent</Badge>
+                        ) : (
+                          <Badge variant="warning">{a.status ? prettyEnum(a.status) : 'Unknown'}</Badge>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}</FilteredList>
           )}
         </Card>
       )}
@@ -1436,32 +1449,34 @@ export default function EmployeeProfilePage() {
           {leaves.length === 0 ? (
             <EmptyState title="No leaves yet" />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Type</TableHead>
-                  <TableHead>From</TableHead>
-                  <TableHead>To</TableHead>
-                  <TableHead>Reason</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {leaves.map(l => (
-                  <TableRow key={l._id}>
-                    <TableCell className="text-gray-900">{prettyEnum(l.type ?? l.leaveType)}</TableCell>
-                    <TableCell className="tabular-nums">{fmtDate(l.startDate)}</TableCell>
-                    <TableCell className="tabular-nums">{fmtDate(l.endDate)}</TableCell>
-                    <TableCell className="max-w-xs truncate text-gray-500">{l.reason ?? '—'}</TableCell>
-                    <TableCell>
-                      <Badge variant={l.status === 'APPROVED' ? 'success' : l.status === 'REJECTED' ? 'danger' : 'warning'}>
-                        {prettyEnum(l.status ?? 'PENDING')}
-                      </Badge>
-                    </TableCell>
+            <FilteredList rows={leaves} text={l => [l.type, l.leaveType, l.reason, l.status]} date={l => l.startDate} placeholder="Type or reason…" dateLabel="From any day">{shown => (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Type</TableHead>
+                    <TableHead>From</TableHead>
+                    <TableHead>To</TableHead>
+                    <TableHead>Reason</TableHead>
+                    <TableHead>Status</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {shown.map(l => (
+                    <TableRow key={l.id ?? l._id}>
+                      <TableCell className="text-gray-900">{prettyEnum(l.type ?? l.leaveType)}</TableCell>
+                      <TableCell className="tabular-nums">{fmtDate(l.startDate)}</TableCell>
+                      <TableCell className="tabular-nums">{fmtDate(l.endDate)}</TableCell>
+                      <TableCell className="max-w-xs truncate text-gray-500">{l.reason ?? '—'}</TableCell>
+                      <TableCell>
+                        <Badge variant={l.status === 'APPROVED' ? 'success' : l.status === 'REJECTED' ? 'danger' : 'warning'}>
+                          {prettyEnum(l.status ?? 'PENDING')}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}</FilteredList>
           )}
         </Card>
       )}

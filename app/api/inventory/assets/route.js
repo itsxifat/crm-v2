@@ -23,6 +23,7 @@ import {
   guardRead, errorResponse, blankToNull, serializeAsset, LIST_POPULATE, csvLine, findSerialConflicts,
   todayKey, dayKeyOf,
 } from './_lib/service'
+import { rangeFromParams } from '@/lib/dateRange'
 
 const SORTS = {
   tag:            { assetTag: 1 },
@@ -109,6 +110,15 @@ async function buildFilter(sp) {
     const days = Math.min(3650, Math.max(0, parseInt(sp.get('warrantyExpiringDays'), 10) || 0))
     filter.warrantyExpiry = { $gte: today, $lt: new Date(today.getTime() + (days + 1) * DAY_MS) }
   }
+
+  // startDate / endDate: the day it was bought.
+  const { range, error: rangeError } = rangeFromParams(sp)
+  if (rangeError) {
+    const err = new Error(rangeError)
+    err.status = 400
+    throw err
+  }
+  if (range) filter['purchase.date'] = range
 
   if (and.length) filter.$and = and
   return filter

@@ -4,12 +4,13 @@ import { useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, LogOut, PanelLeft, UserCircle, X } from 'lucide-react'
+import { LayoutDashboard, LifeBuoy, LogOut, PanelLeft, UserCircle, X } from 'lucide-react'
 import { signOut } from 'next-auth/react'
 import { cn } from '@/lib/utils'
 
 const NAV = [
   { href: '/vendor',         label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/vendor/support', label: 'Support tickets', icon: LifeBuoy },
   { href: '/vendor/account', label: 'Account',   icon: UserCircle },
 ]
 
@@ -41,7 +42,7 @@ function SidebarBody({ onNavigate, onClose }) {
       <nav className="flex-1 overflow-y-auto px-3 pb-4 pt-1">
         <ul className="space-y-0.5">
           {NAV.map(({ href, label, icon: Icon }) => {
-            const active = pathname === href
+            const active = pathname === href || (href !== '/vendor' && pathname.startsWith(`${href}/`))
             return (
               <li key={href}>
                 <Link

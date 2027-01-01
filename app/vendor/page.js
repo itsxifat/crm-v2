@@ -10,6 +10,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import { PageLoader } from '@/components/ui/LoadingSpinner'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
 
@@ -69,38 +70,40 @@ export default function VendorDashboard() {
         {projects.length === 0 ? (
           <EmptyState icon={FolderOpen} title="No projects yet" />
         ) : (
-          <Table className="min-w-[600px]">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Code</TableHead>
-                <TableHead>Project</TableHead>
-                <TableHead>Venture</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Start date</TableHead>
-                <TableHead>Deadline</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {projects.map(p => (
-                <TableRow key={p.id ?? p._id}>
-                  <TableCell className="font-mono text-xs text-muted-foreground">{p.projectCode ?? '—'}</TableCell>
-                  <TableCell className="font-medium text-gray-900">{p.name}</TableCell>
-                  <TableCell>
-                    {p.venture
-                      ? <Badge variant={VENTURE_VARIANT[p.venture] ?? 'default'}>{p.venture}</Badge>
-                      : <span className="text-gray-300">—</span>}
-                  </TableCell>
-                  <TableCell>
-                    {p.status
-                      ? <Badge variant={STATUS_VARIANT[p.status] ?? 'default'}>{humanize(p.status)}</Badge>
-                      : '—'}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(p.startDate)}</TableCell>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(p.deadline)}</TableCell>
+          <FilteredList rows={projects} text={p => [p.projectCode, p.name, p.venture, p.status]} date={p => p.startDate} placeholder="Project ID or name…" dateLabel="Started any day">{shown => (
+            <Table className="min-w-[600px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Code</TableHead>
+                  <TableHead>Project</TableHead>
+                  <TableHead>Venture</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Start date</TableHead>
+                  <TableHead>Deadline</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {shown.map(p => (
+                  <TableRow key={p.id ?? p._id}>
+                    <TableCell className="font-mono text-xs text-muted-foreground">{p.projectCode ?? '—'}</TableCell>
+                    <TableCell className="font-medium text-gray-900">{p.name}</TableCell>
+                    <TableCell>
+                      {p.venture
+                        ? <Badge variant={VENTURE_VARIANT[p.venture] ?? 'default'}>{p.venture}</Badge>
+                        : <span className="text-gray-300">—</span>}
+                    </TableCell>
+                    <TableCell>
+                      {p.status
+                        ? <Badge variant={STATUS_VARIANT[p.status] ?? 'default'}>{humanize(p.status)}</Badge>
+                        : '—'}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(p.startDate)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{fmtDate(p.deadline)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}</FilteredList>
         )}
       </Card>
     </div>

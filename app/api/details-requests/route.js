@@ -9,6 +9,7 @@ import { hit } from '@/lib/rateLimit'
 import { dispatchQueued } from '@/lib/whatsapp/outbox'
 import { detailsWhatsAppProblem } from '@/lib/whatsapp/accounts'
 import { managedKinds, canManageKind, canCopyLink, loadPeople, loadPerson, progressOf, personJson, sendDetailsLink } from '@/lib/details/service'
+import { rangeFromParams } from '@/lib/dateRange'
 
 const forbidden = () => NextResponse.json({ error: 'You do not have permission for this' }, { status: 403 })
 
@@ -44,6 +45,9 @@ export async function GET(request) {
     if (search) people = people.filter(p => [p.name, p.greeting, p.subtitle].some(v => v?.toLowerCase().includes(search)))
     const progress = await progressOf(people.map(p => p.userId))
     const stateOf = (p) => progress.get(p.userId) ?? { state: 'NONE', at: null }
+    const { range, error: rangeError } = rangeFromParams(sp)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) people = people.filter(p => { const at = stateOf(p).at; return at && (!range.$gte || at >= range.$gte) && (!range.$lt || at < range.$lt) })
     const counts = Object.fromEntries(Object.entries(VIEWS).map(([k, test]) => [k, people.filter(p => test(p, stateOf(p))).length]))
 
     // Payout gaps first, then the most missing, then by name.

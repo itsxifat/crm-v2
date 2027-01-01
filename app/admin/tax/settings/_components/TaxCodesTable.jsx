@@ -17,6 +17,8 @@ import { VAT_SERVICE_CODES, TDS_SECTIONS, vatTreatmentMeta, tdsRateText, RATES_V
 import { invalidateTaxCodesCache } from '@/components/tax/TaxCodeSelect'
 import TaxCodeModal from './TaxCodeModal'
 import { readJson, fmtDay, todayKey } from '../../vat-return/_lib/format'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, inRange } from '@/lib/dateRange'
 
 const STATE_VARIANTS = {
   current:  'success',
@@ -51,6 +53,7 @@ export default function TaxCodesTable({ kind, canEdit }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
   const [showHistory, setShowHistory] = useState(false)
   const [modal, setModal] = useState(null) // { mode, row }
   const [confirm, setConfirm] = useState(null) // { action, row }
@@ -94,10 +97,11 @@ export default function TaxCodesTable({ kind, canEdit }) {
     return rows
       .map(r => ({ ...r, state: versionState(r, today, currentIds), catalog: catalogMatch(kind, r) }))
       .filter(r => showHistory || r.state === 'current' || r.state === 'upcoming')
+      .filter(r => inRange(r.effectiveFromDay, range))
       .filter(r => !q || [r.code, r.label, r.description, r.section].some(v => String(v ?? '').toLowerCase().includes(q)))
       .sort((a, b) => (Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0)) || a.code.localeCompare(b.code) ||
         String(b.effectiveFromDay ?? '').localeCompare(String(a.effectiveFromDay ?? '')))
-  }, [rows, search, showHistory, today, currentIds, kind])
+  }, [rows, search, range, showHistory, today, currentIds, kind])
 
   const hiddenCount = rows.length - rows.filter(r => {
     const s = versionState(r, today, currentIds)
@@ -137,6 +141,7 @@ export default function TaxCodesTable({ kind, canEdit }) {
         <CardTitle as="h2" className="flex-1">{isVat ? 'VAT service codes' : 'TDS sections'}</CardTitle>
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput value={search} onChange={setSearch} placeholder="Search…" className="w-full sm:w-56" />
+          <DateRange value={range} onChange={setRange} label="In force from any day" />
           <label className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] text-gray-600">
             <input type="checkbox" checked={showHistory} onChange={e => setShowHistory(e.target.checked)} />
             Past &amp; inactive{hiddenCount > 0 ? ` (${hiddenCount})` : ''}
@@ -158,7 +163,7 @@ export default function TaxCodesTable({ kind, canEdit }) {
         <EmptyState icon={AlertTriangle} title="Couldn’t load tax codes" description={error}
           action={<Button variant="outline" onClick={load}>Try again</Button>} />
       ) : visible.length === 0 ? (
-        <EmptyState icon={ShieldCheck} title={search ? 'No results' : 'No current codes'} description={search ? undefined : 'Show past & inactive to see older versions.'} />
+        <EmptyState icon={ShieldCheck} title={search || range.from || range.to ? 'No results' : 'No current codes'} description={search || range.from || range.to ? undefined : 'Show past & inactive to see older versions.'} />
       ) : (
         <Table className="min-w-[900px]">
           <TableHeader>

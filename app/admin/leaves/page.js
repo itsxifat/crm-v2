@@ -16,6 +16,10 @@ import EmptyState from '@/components/ui/EmptyState'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { Can } from '@/components/auth/Can'
 import { cn } from '@/lib/utils'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE } from '@/lib/dateRange'
+import { dhakaDayKey } from '@/lib/dhakaTime'
+import { rowMatches } from '@/components/ui/ListFilters'
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
@@ -160,6 +164,7 @@ export default function LeavesPage() {
   const [typeFilter,setTypeFilter]= useState('')
   const [empFilter, setEmpFilter] = useState('')
   const [search,    setSearch]    = useState('')
+  const [range,     setRange]     = useState(NO_RANGE)
   const [showModal, setShowModal] = useState(false)
   const [actioning, setActioning] = useState(null)  // id being approved/rejected
   const [loadError, setLoadError] = useState('')
@@ -227,8 +232,10 @@ export default function LeavesPage() {
   // Filter by status tab + search
   const filtered = leaves.filter(l => {
     if (statusTab && l.status !== statusTab) return false
-    const name = l.employeeId?.userId?.name ?? ''
-    return name.toLowerCase().includes(search.toLowerCase())
+    // Away on any of the picked days.
+    if (range.to && dhakaDayKey(l.startDate) > range.to) return false
+    if (range.from && dhakaDayKey(l.endDate ?? l.startDate) < range.from) return false
+    return rowMatches([l.employeeId?.userId?.name, l.employeeId?.employeeId, TYPE_CFG[l.type]?.label ?? l.type, l.reason], search)
   })
 
   // Stats counts
@@ -284,6 +291,7 @@ export default function LeavesPage() {
           }))}
         />
         <SearchInput value={search} onChange={setSearch} placeholder="Search…" debounceMs={0} className="w-full sm:w-64" />
+        <DateRange value={range} onChange={setRange} label="Away any day" />
         <Select value={empFilter || ALL} onChange={v => setEmpFilter(!v || v === ALL ? '' : v)}
           options={[{ value: ALL, label: 'All employees' }, ...employees.map(emp => ({ value: rid(emp), label: emp.userId?.name ?? 'Unknown' }))]}
           placeholder="All employees"
@@ -324,7 +332,7 @@ export default function LeavesPage() {
               <TableRow className="hover:bg-transparent"><TableCell colSpan={8} className="p-0">
                 <EmptyState
                   icon={CalendarDays}
-                  title={statusTab === 'PENDING' ? 'No pending approvals' : (search || statusTab || empFilter || typeFilter) ? 'No results' : 'No leave requests yet'}
+                  title={statusTab === 'PENDING' ? 'No pending approvals' : (search || statusTab || empFilter || typeFilter || range.from || range.to) ? 'No results' : 'No leave requests yet'}
                 />
               </TableCell></TableRow>
             ) : filtered.map(l => {

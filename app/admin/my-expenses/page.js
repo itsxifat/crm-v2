@@ -21,6 +21,8 @@ import { dhakaDayKey } from '@/lib/dhakaTime'
 import { safeLinkUrl } from '@/lib/inventory/constants'
 import DeepLink, { clearDeepLink } from '@/components/layout/DeepLink'
 import { cn } from '@/lib/utils'
+import ListFilters, { NoMatches } from '@/components/ui/ListFilters'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
 const fmt     = (n, c = 'BDT') => `${(n ?? 0).toLocaleString('en-BD', { minimumFractionDigits: 2 })} ${c}`
@@ -342,12 +344,17 @@ export default function MyExpensesPage() {
       .catch(() => toast.error('Could not open the expense'))
   }
   const [total,    setTotal]    = useState(0)
+  const [search,   setSearch]   = useState('')
+  const [range,    setRange]    = useState(NO_RANGE)
+  const filtered = !!(search.trim() || range.from || range.to)
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
       // Only the user's own reimbursement submissions — not company expenses they logged.
-      const res  = await fetch(`/api/expenses?mine=true&origin=REIMBURSEMENT&limit=50&page=${page}`)
+      const qs = addRange(new URLSearchParams({ mine: 'true', origin: 'REIMBURSEMENT', limit: '50', page: String(page) }), range)
+      if (search.trim()) qs.set('search', search.trim())
+      const res  = await fetch(`/api/expenses?${qs}`)
       const json = await res.json()
       if (!res.ok) throw new Error(json.error)
       setRows(json.data ?? [])
@@ -358,7 +365,7 @@ export default function MyExpensesPage() {
     } finally {
       setLoading(false)
     }
-  }, [page])
+  }, [page, search, range])
 
   useEffect(() => { load() }, [load])
 
@@ -369,9 +376,14 @@ export default function MyExpensesPage() {
         actions={<Button onClick={() => setAddModal(true)}><Plus /> New expense</Button>}
       />
 
+      <ListFilters search={search} onSearch={v => { setSearch(v); setPage(1) }} range={range} onRange={r => { setRange(r); setPage(1) }}
+        debounceMs={300} placeholder="Expense ID, reason or note…" dateLabel="Any expense date" />
+
       <Card className="overflow-hidden">
         {loading ? (
           <LoadingSpinner className="py-16" />
+        ) : rows.length === 0 && filtered ? (
+          <NoMatches onClear={() => { setSearch(''); setRange(NO_RANGE); setPage(1) }} />
         ) : rows.length === 0 ? (
           <EmptyState
             icon={Receipt}

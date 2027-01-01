@@ -6,9 +6,9 @@ import { logActivity } from '@/lib/logActivity'
 import { callBackNumber } from '@/lib/telephony/calllog'
 
 const bodySchema = z.object({
-  type:  z.enum(['client', 'lead', 'call']),
+  type:  z.enum(['client', 'lead', 'call', 'ticket']),
   id:    z.string().trim().min(1).max(64),
-  field: z.string().trim().min(1).max(32).optional(),   // client and lead: which of its numbers
+  field: z.string().trim().min(1).max(32).optional(),   // client, lead and ticket: which of its numbers
 }).strict()
 
 // POST /api/telephony/resolve — { type, id, field } → the number a call button dials.
@@ -27,7 +27,7 @@ export async function POST(request) {
     if (!found) return fail('There is no number to call there', 404)
     logActivity({
       userId: session.user.id, userRole: session.user.role, action: 'CALL',
-      entity: { client: 'CLIENT', lead: 'LEAD', call: 'CALL_LOG' }[target.type], entityId: target.id,
+      entity: { client: 'CLIENT', lead: 'LEAD', call: 'CALL_LOG', ticket: 'SUPPORT_TICKET' }[target.type], entityId: target.id,
       changes: JSON.stringify({ field: target.field, extension: access.extension }), request,
     })
     return json({ data: found })

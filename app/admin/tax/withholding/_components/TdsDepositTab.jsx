@@ -13,6 +13,8 @@ import { DaysLeftBadge, EntryStatusBadge } from '@/components/tax/TaxBadges'
 import { useTaxData } from '@/components/tax/useTaxData'
 import { tk, fmtDay, payeeTypeLabel, depositBalance, depositPaid, sumBalance } from '@/components/tax/taxUi'
 import { cn } from '@/lib/utils'
+import ListFilters, { useListFilter } from '@/components/ui/ListFilters'
+import { NO_RANGE, addRange } from '@/lib/dateRange'
 
 function Stat({ label, value, sub, toneCls = 'text-gray-900' }) {
   return (
@@ -30,12 +32,18 @@ export default function TdsDepositTab() {
   const canDeposit = can('tax.deposits.manage')
   const payables = useTaxData('/api/tax/deposits?view=payables&kind=TDS')
   const [histPage, setHistPage] = useState(1)
-  const history = useTaxData(`/api/tax/deposits?view=history&kind=TDS&status=all&limit=10&page=${histPage}`)
+  const [histSearch, setHistSearch] = useState('')
+  const [histRange, setHistRange] = useState(NO_RANGE)
+  const histParams = addRange(new URLSearchParams({ view: 'history', kind: 'TDS', status: 'all', limit: '10', page: String(histPage) }), histRange)
+  if (histSearch.trim()) histParams.set('search', histSearch.trim())
+  const history = useTaxData(`/api/tax/deposits?${histParams}`)
   const [selected, setSelected] = useState(new Set())
   const [depositOpen, setDepositOpen] = useState(false)
   const [detailId, setDetailId] = useState(null)
 
-  const rows = useMemo(() => payables.data ?? [], [payables.data])
+  const allRows = useMemo(() => payables.data ?? [], [payables.data])
+  const list = useListFilter(allRows, { text: r => [r.entryNo, r.partyName, r.partyTin, r.section, r.documentNo], date: r => r.date })
+  const rows = list.rows
   const summary = payables.json?.summary
   const selectedRows = rows.filter(r => selected.has(r.id))
 
@@ -113,6 +121,8 @@ export default function TdsDepositTab() {
         {payables.error ? (
           <p className="px-5 py-6 text-sm text-red-600">{payables.error}</p>
         ) : (
+          <>
+          <ListFilters {...list.bar} placeholder="Payee, number or section…" dateLabel="Deducted any day" className="border-b border-gray-100 px-5 py-3" />
           <SelectTable
             columns={columns}
             rows={rows}
@@ -120,10 +130,11 @@ export default function TdsDepositTab() {
             onChange={setSelected}
             loading={payables.loading}
             emptyIcon={CheckCircle2}
-            emptyTitle="No TDS waiting for deposit"
-            emptyDescription="Deducted TDS shows here until deposited."
+            emptyTitle={list.filtered ? 'No results' : 'No TDS waiting for deposit'}
+            emptyDescription={list.filtered ? 'Nothing matches these filters.' : 'Deducted TDS shows here until deposited.'}
             onRowClick={r => setDetailId(r.id)}
           />
+          </>
         )}
       </Card>
 
@@ -135,15 +146,17 @@ export default function TdsDepositTab() {
         <CardHeader className="border-b border-gray-100 py-3">
           <CardTitle>TDS challans</CardTitle>
         </CardHeader>
+        <ListFilters search={histSearch} onSearch={v => { setHistSearch(v); setHistPage(1) }} range={histRange} onRange={r => { setHistRange(r); setHistPage(1) }}
+          debounceMs={300} placeholder="Challan or entry number…" dateLabel="Paid any day" className="border-b border-gray-100 px-5 py-3" />
         {history.error ? <p className="px-5 py-6 text-sm text-red-600">{history.error}</p> : (
-          <SelectTable columns={histColumns} rows={history.data ?? []} loading={history.loading} emptyTitle="No TDS deposits yet" onRowClick={r => setDetailId(r.id)} />
+          <SelectTable columns={histColumns} rows={history.data ?? []} loading={history.loading} emptyTitle={histSearch || histRange.from || histRange.to ? 'No results' : 'No TDS deposits yet'} onRowClick={r => setDetailId(r.id)} />
         )}
         {history.json?.meta?.pages > 1 && (
           <div className="border-t border-gray-100 px-4 py-3"><Pagination meta={history.json.meta} onPageChange={setHistPage} /></div>
         )}
       </Card>
 
-      {!canDeposit && rows.length > 0 && (
+      {!canDeposit && allRows.length > 0 && (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <Lock className="size-3.5" /> View only — depositing TDS needs the “Record challan deposits” permission.
         </p>

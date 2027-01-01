@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 
 const PAGES = [
   { href: '/freelancer/projects',     label: 'Projects' },
+  { href: '/freelancer/support',      label: 'Support tickets' },
   { href: '/freelancer/verification', label: 'Verification' },
   { href: '/freelancer/account',      label: 'Account' },
   { href: '/freelancer/setup',        label: 'Setup' },

@@ -525,9 +525,12 @@ export default function Mailbox({ accounts, bridge }) {
     if (composeParam !== '1') { composeHandled.current = false; return }
     if (composeHandled.current) return
     composeHandled.current = true
-    const to = new URLSearchParams(window.location.search).get('to')
-    compose(to ? { to: to.split(',').map(a => ({ name: '', address: a.trim() })).filter(a => a.address) } : {})
-    setUrl({ compose: null, to: null })
+    const q = new URLSearchParams(window.location.search), to = q.get('to'), subject = q.get('subject')
+    compose({
+      ...(to ? { to: to.split(',').map(a => ({ name: '', address: a.trim() })).filter(a => a.address) } : {}),
+      ...(subject ? { subject } : {}),
+    })
+    setUrl({ compose: null, to: null, subject: null })
   }, [composeParam, compose, setUrl])
 
   // ─── Navigation ─────────────────────────────────────────────────────────────

@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { BookOpen, ExternalLink, Info } from 'lucide-react'
 import EmptyState from '@/components/ui/EmptyState'
@@ -7,13 +8,17 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Table, TableHeader, TableBody, TableFooter, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { cn } from '@/lib/utils'
 import { fmtAmount, fmtQty, fmtDay } from '../../vat-return/_lib/format'
+import SearchInput from '@/components/ui/SearchInput'
+import { NoMatches, rowMatches } from '@/components/ui/ListFilters'
 
 /**
  * Register body: header (form, rule, hint), summary chips and the table(s) in
  * official column order. Disclosure (Mushak-6.10) renders Part A and Part B.
  */
 export default function RegisterView({ reg, showStock, loading }) {
+  const [search, setSearch] = useState('')
   const columns = reg.columns.filter(c => c.key !== 'part' && (showStock || !c.stock))
+  const find = (rows) => (search.trim() ? rows.filter(r => rowMatches(columns.map(c => (isNum(c) ? r[c.key] : cellText(r[c.key], c.type))), search)) : rows)
   return (
     <div className={cn('space-y-4', loading && 'opacity-60 transition-opacity')}>
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
@@ -31,6 +36,10 @@ export default function RegisterView({ reg, showStock, loading }) {
         </div>
         <Summary reg={reg} />
       </div>
+
+      {reg.rows.length > 0 && (
+        <SearchInput value={search} onChange={setSearch} debounceMs={0} placeholder="Name, number or amount…" className="w-full sm:w-72" />
+      )}
 
       {reg.truncated && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
@@ -50,7 +59,9 @@ export default function RegisterView({ reg, showStock, loading }) {
               key={part}
               title={meta.title}
               columns={cols}
-              rows={rows}
+              rows={find(rows)}
+              hidden={rows.length - find(rows).length}
+              onClear={() => setSearch('')}
               totals={reg.totals?.[part]}
               numbered={reg.numbered}
               emptyText={`No ${part === 'A' ? 'purchase' : 'sale'} invoices above Tk 2,00,000 in this period.`}
@@ -60,7 +71,9 @@ export default function RegisterView({ reg, showStock, loading }) {
       ) : (
         <RegisterTable
           columns={columns}
-          rows={reg.rows}
+          rows={find(reg.rows)}
+          hidden={reg.rows.length - find(reg.rows).length}
+          onClear={() => setSearch('')}
           totals={reg.totals}
           numbered={reg.numbered}
           emptyText={EMPTY_TEXT[reg.type]}
@@ -133,7 +146,8 @@ function cellText(value, type) {
 
 const isNum = (c) => c.type === 'money' || c.type === 'qty'
 
-function RegisterTable({ title, columns, rows, totals, numbered, emptyText }) {
+/** `hidden` rows were left out by the search; the official totals stay those of the whole period. */
+function RegisterTable({ title, columns, rows, hidden = 0, onClear, totals, numbered, emptyText }) {
   const hasLinks = rows.some(linkFor)
   const hasTotals = rows.length > 0 && columns.some(c => c.total)
   return (
@@ -143,7 +157,9 @@ function RegisterTable({ title, columns, rows, totals, numbered, emptyText }) {
           <CardTitle as="h2">{title}</CardTitle>
         </CardHeader>
       )}
-      {rows.length === 0 ? (
+      {rows.length === 0 && hidden > 0 ? (
+        <NoMatches onClear={onClear} />
+      ) : rows.length === 0 ? (
         <EmptyState icon={BookOpen} title="No entries" description={emptyText} className="py-12" />
       ) : (
         <Table className="text-xs">
@@ -202,7 +218,7 @@ function RegisterTable({ title, columns, rows, totals, numbered, emptyText }) {
               <tr className="font-semibold text-gray-900">
                 {columns.map((c, i) => (
                   <td key={c.key} className={cn('px-3 py-2', c.total && 'whitespace-nowrap text-right tabular-nums')}>
-                    {c.total ? fmtAmount(totals?.[c.key] ?? 0) : (i === 0 ? 'Total' : '')}
+                    {c.total ? fmtAmount(totals?.[c.key] ?? 0) : (i === 0 ? (hidden ? 'Total of the period' : 'Total') : '')}
                   </td>
                 ))}
                 {hasLinks && <td />}

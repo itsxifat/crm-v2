@@ -16,6 +16,7 @@ import { logActivity } from '@/lib/logActivity'
 import { buildExpenseTax, expenseSettlement } from '@/lib/expensePayment'
 import { applyDueRevisions, salaryForPeriod, salariesForPeriod } from '@/lib/hr/salaryRevisions'
 import { COMPANY_UNIT, ventureUnit } from '@/lib/units'
+import { rangeFromParams } from '@/lib/dateRange'
 
 // Income tax deducted from salary is TDS under ITA 2023 s.86.
 const SALARY_TDS_SECTION = '86-SALARY'
@@ -173,6 +174,10 @@ export async function GET(request) {
     }
 
     if (status) rows = rows.filter(r => r.salaryStatus === status)
+
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) rows = rows.filter(r => { const at = r.slip?.expense?.paidAt; return at && (!range.$gte || at >= range.$gte) && (!range.$lt || at < range.$lt) })
 
     const total = rows.length
     const skip  = (page - 1) * limit

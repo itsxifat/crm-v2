@@ -24,6 +24,8 @@ import { ConfirmDialog, ReasonDialog, FieldError } from './FinanceDialogs'
 import {
   formatAmount, formatSigned, fetchJson, todayKey, dayKeyOf, parseAmount, plainAmount, round2,
 } from './accountTheme'
+import DateRange from '@/components/ui/DateRange'
+import { NO_RANGE, inRange } from '@/lib/dateRange'
 
 /** Badge variant per reconciliation status. */
 const STATUS_BADGE = {
@@ -73,6 +75,7 @@ export default function ReconcilePanel({ account, canReconcile, onChanged, onRec
   const [attachment, setAttachment] = useState('')
   const [filter, setFilter] = useState('all')
   const [q, setQ] = useState('')
+  const [range, setRange] = useState(NO_RANGE)
   const [pending, setPending] = useState(0)
   const [saving, setSaving] = useState(false)
   const [finishing, setFinishing] = useState(false)
@@ -283,13 +286,14 @@ export default function ReconcilePanel({ account, canReconcile, onChanged, onRec
       if (filter === 'out' && r.type !== 'EXPENSE') return false
       if (filter === 'open' && r.cleared) return false
       if (filter === 'ticked' && !r.cleared) return false
+      if (!inRange(r.date, range)) return false
       if (!needle) return true
       return [r.description, r.category, r.reference, r.txnId, r.party, r.counterAccount, r.cheque?.no, plainAmount(r.amount)]
         .some(v => v && String(v).toLowerCase().includes(needle)) ||
         // Record numbers match with separators ignored (TXN-20261024-0001 = TXN202610240001).
         [r.txnId, r.reference, r.description].some(v => codeIncludes(v, needle))
     })
-  }, [rows, filter, q])
+  }, [rows, filter, q, range])
   const visibleOpen = visible.filter(r => !r.cleared)
   const visibleTicked = visible.filter(r => r.cleared)
   const counts = useMemo(() => ({
@@ -415,7 +419,8 @@ export default function ReconcilePanel({ account, canReconcile, onChanged, onRec
                   count: f.key === 'in' ? counts.in : f.key === 'out' ? counts.out : f.key === 'ticked' ? counts.ticked : undefined,
                 }))}
               />
-              <div className="relative lg:ml-auto lg:w-64">
+              <div className="lg:ml-auto"><DateRange value={range} onChange={setRange} label="Any day" size="sm" /></div>
+              <div className="relative lg:w-64">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
                 <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Amount, ref, cheque…" className="h-8 pl-8 pr-8 text-[13px]" />
                 {q && (

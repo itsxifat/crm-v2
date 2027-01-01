@@ -12,6 +12,7 @@ import { canDo, requirePerm } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
 import { TASK_ASSIGNEE_SELECT } from '@/lib/taskAccess'
 import { z } from 'zod'
+import { rangeFromParams } from '@/lib/dateRange'
 
 const createTaskSchema = z.object({
   projectId:            z.string().min(1),
@@ -54,6 +55,9 @@ export async function GET(request) {
     if (status)    filter.status    = status
     if (['LOW', 'MEDIUM', 'HIGH', 'URGENT'].includes(priority)) filter.priority = priority
 
+    const { range, error: rangeError } = rangeFromParams(searchParams)
+    if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
+    if (range) filter.dueDate = range
     // A missing profile must match nothing — filtering on `null` would match
     // every unassigned task.
     if (session.user.role === 'FREELANCER') {

@@ -25,6 +25,7 @@ import ConvertLeadModal from '@/components/admin/leads/ConvertLeadModal'
 import CallButton from '@/components/telephony/CallButton'
 import CallLogList from '@/components/telephony/CallLogList'
 import { formatCurrency, formatDate, cn } from '@/lib/utils'
+import { FilteredList } from '@/components/ui/ListFilters'
 
 // Value is a masked string ('••••••') for users without pii.financial.view
 const formatValue = (v) => (typeof v === 'string' ? v : formatCurrency(v))
@@ -397,29 +398,31 @@ export default function LeadDetailPage() {
               {quotations.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">No quotations yet</p>
               ) : (
-                <div className="divide-y divide-gray-100 rounded-lg border border-gray-200/80">
-                  {quotations.map((q) => (
-                    <Link
-                      key={q.id}
-                      href={`/admin/quotations/${q.id}`}
-                      className="flex items-center justify-between gap-3 px-3 py-2.5 transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-gray-50"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <FileEdit className="size-4 shrink-0 text-gray-400" />
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-gray-900">{q.quotationNumber}</p>
-                          {q.recipientName && <p className="truncate text-xs text-muted-foreground">{q.recipientName}{q.recipientCompany ? ` · ${q.recipientCompany}` : ''}</p>}
+                <FilteredList rows={quotations} text={q => [q.quotationNumber, q.recipientName, q.recipientCompany, humanize(q.status)]} date={q => q.issueDate ?? q.createdAt} placeholder="Quotation number…" dateLabel="Issued any day" className="mb-3">{shown => (
+                  <div className="divide-y divide-gray-100 rounded-lg border border-gray-200/80">
+                    {shown.map((q) => (
+                      <Link
+                        key={q.id}
+                        href={`/admin/quotations/${q.id}`}
+                        className="flex items-center justify-between gap-3 px-3 py-2.5 transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-gray-50"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <FileEdit className="size-4 shrink-0 text-gray-400" />
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-gray-900">{q.quotationNumber}</p>
+                            {q.recipientName && <p className="truncate text-xs text-muted-foreground">{q.recipientName}{q.recipientCompany ? ` · ${q.recipientCompany}` : ''}</p>}
+                          </div>
                         </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-3">
-                        <span className="text-sm font-medium tabular-nums text-gray-900">
-                          {q.currency === 'BDT' ? '৳' : q.currency} {(q.total ?? 0).toLocaleString()}
-                        </span>
-                        <Badge variant={QUOTE_VARIANT[q.status] ?? 'default'}>{humanize(q.status)}</Badge>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
+                        <div className="flex shrink-0 items-center gap-3">
+                          <span className="text-sm font-medium tabular-nums text-gray-900">
+                            {q.currency === 'BDT' ? '৳' : q.currency} {(q.total ?? 0).toLocaleString()}
+                          </span>
+                          <Badge variant={QUOTE_VARIANT[q.status] ?? 'default'}>{humanize(q.status)}</Badge>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                )}</FilteredList>
               )}
             </CardContent>
           </Card>
@@ -464,26 +467,28 @@ export default function LeadDetailPage() {
               {activities.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">No activity yet</p>
               ) : (
-                <div className="space-y-3">
-                  {activities.map((act) => {
-                    const Icon = ACTIVITY_ICONS[act.type] ?? FileText
-                    return (
-                      <div key={act.id} className="flex gap-3">
-                        <div className="flex size-7 shrink-0 items-center justify-center rounded-md border border-gray-200/80 bg-white shadow-xs">
-                          <Icon className="size-3.5 text-gray-500" />
+                <FilteredList rows={activities} text={a => [a.note, a.type, a.createdByName]} date={a => a.createdAt} placeholder="Note or person…" dateLabel="Any day" className="mb-3">{shown => (
+                  <div className="space-y-3">
+                    {shown.map((act) => {
+                      const Icon = ACTIVITY_ICONS[act.type] ?? FileText
+                      return (
+                        <div key={act.id} className="flex gap-3">
+                          <div className="flex size-7 shrink-0 items-center justify-center rounded-md border border-gray-200/80 bg-white shadow-xs">
+                            <Icon className="size-3.5 text-gray-500" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm text-gray-900">{act.note}</p>
+                            <p className="mt-0.5 text-xs capitalize text-muted-foreground">
+                              {act.type}
+                              {act.createdByName && <span className="font-medium text-gray-600"> · {act.createdByName}</span>}
+                              {' · '}{fmtDateTime(act.createdAt)}
+                            </p>
+                          </div>
                         </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm text-gray-900">{act.note}</p>
-                          <p className="mt-0.5 text-xs capitalize text-muted-foreground">
-                            {act.type}
-                            {act.createdByName && <span className="font-medium text-gray-600"> · {act.createdByName}</span>}
-                            {' · '}{fmtDateTime(act.createdAt)}
-                          </p>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
+                      )
+                    })}
+                  </div>
+                )}</FilteredList>
               )}
             </CardContent>
           </Card>
