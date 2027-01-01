@@ -16,6 +16,8 @@ import { financeScope } from '@/lib/finance/scope'
 import { plEffect, PL_SELECT } from '@/app/api/accounts/_lib/pl'
 import { readUnitParam, unitFilter, rowsInView, invoicesInView } from '@/app/api/accounts/_lib/unitScope'
 import { customersOnly } from '@/lib/products/catalog'
+import { pastDue } from '@/lib/tasks/deadline'
+import { projectMap } from '@/lib/tasks/share'
 
 const MONTH_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 
@@ -100,7 +102,7 @@ export async function GET(request) {
     if (isEmployee) {
       const employee = await Employee.findOne({ userId: session.user.id }).select('_id').lean()
       leadFilter.assignedToId       = employee?._id ?? null
-      taskFilter.assignedEmployeeId = employee?._id ?? null
+      Object.assign(taskFilter, employee ? { assignedEmployeeId: employee._id, assignmentStatus: { $ne: 'DECLINED' } } : { _id: null })
       // aggregate() doesn't cast, so use a real ObjectId (never null — that would
       // match every project without a manager)
       if (mongoose.Types.ObjectId.isValid(session.user.id)) {
@@ -165,7 +167,7 @@ export async function GET(request) {
       skip(dash && can.clients, () => Client.countDocuments({ ...customersOnly(), createdAt: { $gte: thisMonthStart } })),
 
       skip(dash && can.tasks, () => Task.countDocuments({ ...taskFilter, status: { $in: ['TODO', 'IN_PROGRESS', 'IN_REVIEW'] } })),
-      skip(dash && can.tasks, () => Task.countDocuments({ ...taskFilter, status: { $in: ['TODO', 'IN_PROGRESS'] }, dueDate: { $lt: now } })),
+      skip(dash && can.tasks, () => Task.countDocuments({ ...taskFilter, status: { $in: ['TODO', 'IN_PROGRESS'] }, ...pastDue(now) })),
       // completedAt is stamped on the transition to COMPLETED (updatedAt moves on
       // any later edit, which re-counted old tasks).
       skip(dash && can.tasks, () => Task.countDocuments({ ...taskFilter, status: 'COMPLETED', completedAt: { $gte: thisMonthStart } })),
@@ -206,10 +208,10 @@ export async function GET(request) {
         .populate({ path: 'clientId', select: 'company clientCode userId', populate: { path: 'userId', select: 'name' } })
         .select('invoiceNumber status total paidAmount currency dueDate clientId').lean()),
 
-      skip(dash && can.tasks, () => Task.find({ ...taskFilter, status: { $in: ['TODO', 'IN_PROGRESS'] }, dueDate: { $gte: now } })
+      skip(dash && can.tasks, () => Task.find({ ...taskFilter, status: { $in: ['TODO', 'IN_PROGRESS'] }, dueDate: { $gte: dhakaDayStart(now) } })
         .sort({ dueDate: 1 }).limit(5)
-        .populate({ path: 'projectId', select: 'name' })
-        .select('title status priority dueDate projectId').lean()),
+        .select('title status priority dueDate projectId share').lean()
+        .then(async rows => { const names = await projectMap(session, rows); return rows.map(({ share, ...t }) => ({ ...t, projectId: names.get(String(t._id)) })) })),
 
       skip(dash && can.hr, () => Attendance.countDocuments({
         date: { $gte: todayStart, $lt: tomorrowStart },

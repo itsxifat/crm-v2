@@ -21,6 +21,8 @@ import { getConfig } from '@/lib/getConfig'
 import { financeScope } from '@/lib/finance/scope'
 import { rowInScope } from '@/app/api/accounts/_lib/unitScope'
 import { getOwnEmployeeId } from '@/lib/leadAccess'
+import { meOf, taskScope } from '@/lib/tasks/access'
+import { projectMap } from '@/lib/tasks/share'
 import { PRODUCT_LIST, PRODUCT_USER, customersOnly } from '@/lib/products/catalog'
 
 const CAP = 3000
@@ -371,22 +373,17 @@ const tasks = {
   type: 'TASK',
   can: (s) => canDo(s, 'tasks.view'),
   async load(ctx) {
-    // Employees see the tasks assigned to them (GET /api/tasks).
-    let filter = {}
-    if (ctx.session.user.role === 'EMPLOYEE') {
-      const own = await Employee.findOne({ userId: ctx.uid }).select('_id').lean()
-      if (!own) return []
-      filter = { assignedEmployeeId: own._id }
-    }
-    const rows = await Task.find(filter).select('title description projectId status priority dueDate tags createdAt')
+    const rows = await Task.find(taskScope(await meOf(ctx.session))).select('title description projectId share status priority dueDate tags createdAt')
       .sort({ createdAt: -1 }).limit(CAP).lean()
+    // A project kept from the person doing the task must not answer to its name here either.
+    const projects = await projectMap(ctx.session, rows)
     return Promise.all(rows.map(async t => {
-      const project = await projectOf(ctx, t.projectId)
+      const project = projects.get(String(t._id)) ?? { name: null }
       return {
         type: 'TASK', id: String(t._id),
         title: t.title,
         subtitle: join(humanize(t.status), project.name, t.dueDate ? `due ${day(t.dueDate)}` : null),
-        href: `/admin/tasks?task=${t._id}`,
+        href: `/admin/tasks/${t._id}`,
         at: t.createdAt,
         fields: [
           [t.title, 1], [project.name, 0.7], [Array.isArray(t.tags) ? t.tags.join(' ') : t.tags, 0.6],

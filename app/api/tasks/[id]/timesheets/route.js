@@ -4,7 +4,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { Task, Timesheet, Employee, Freelancer } from '@/models'
-import { canAccessTask } from '@/lib/taskAccess'
+import { canAccessTask, TASK_ASSIGNEE_SELECT } from '@/lib/taskAccess'
 import { z } from 'zod'
 
 const timesheetSchema = z.object({
@@ -26,8 +26,8 @@ export async function GET(request, { params }) {
 
     const timesheets = await Timesheet.find({ taskId: params.id })
       .sort({ date: -1 })
-      .populate({ path: 'employeeId',   populate: { path: 'userId', select: 'id name avatar' } })
-      .populate({ path: 'freelancerId', populate: { path: 'userId', select: 'id name avatar' } })
+      .populate({ path: 'employeeId',   select: TASK_ASSIGNEE_SELECT, populate: { path: 'userId', select: 'id name avatar' } })
+      .populate({ path: 'freelancerId', select: TASK_ASSIGNEE_SELECT, populate: { path: 'userId', select: 'id name avatar' } })
 
     const totalHours = timesheets.reduce((sum, t) => sum + t.hours, 0)
     return NextResponse.json({ data: timesheets, totalHours })
@@ -69,8 +69,8 @@ export async function POST(request, { params }) {
 
     const timesheet = await new Timesheet(tsData).save()
     await timesheet.populate([
-      { path: 'employeeId',   populate: { path: 'userId', select: 'id name avatar' } },
-      { path: 'freelancerId', populate: { path: 'userId', select: 'id name avatar' } },
+      { path: 'employeeId',   select: TASK_ASSIGNEE_SELECT, populate: { path: 'userId', select: 'id name avatar' } },
+      { path: 'freelancerId', select: TASK_ASSIGNEE_SELECT, populate: { path: 'userId', select: 'id name avatar' } },
     ])
 
     // Update task actualHours

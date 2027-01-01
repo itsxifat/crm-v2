@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
+import { dhakaDayKey } from '@/lib/dhakaTime'
 import { useSession } from 'next-auth/react'
 import {
   TrendingUp, Briefcase, AlertTriangle,
@@ -410,11 +411,11 @@ function TasksList({ tasks }) {
   return (
     <div className="-my-2 divide-y divide-gray-100">
       {tasks.map(t => {
-        const dl      = daysLeft(t.dueDate)
+        const dl      = t.dueDate ? Math.round((new Date(dhakaDayKey(t.dueDate)) - new Date(dhakaDayKey())) / 86400000) : null
         const dlLabel = dl == null ? '—' : dl < 0 ? `${Math.abs(dl)}d late` : dl === 0 ? 'Today' : fmtDate(t.dueDate)
         const dlColor = dl == null ? 'text-gray-300' : dl < 0 ? 'text-red-600' : dl === 0 ? 'text-amber-600' : 'text-muted-foreground'
         return (
-          <div key={t._id} className="flex items-center gap-3 py-3">
+          <Link key={t._id} href={`/admin/tasks/${t._id}`} className="flex items-center gap-3 rounded-md py-3 outline-none transition-colors hover:bg-gray-50 focus-visible:ring-[3px] focus-visible:ring-ring/50">
             <Circle className="size-4 shrink-0 text-gray-300" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-gray-900">{t.title}</p>
@@ -427,7 +428,7 @@ function TasksList({ tasks }) {
               </div>
               <span className={cn('w-16 text-right text-xs font-medium tabular-nums', dlColor)}>{dlLabel}</span>
             </div>
-          </div>
+          </Link>
         )
       })}
     </div>

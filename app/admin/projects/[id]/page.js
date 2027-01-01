@@ -6,9 +6,8 @@ import { useSession } from 'next-auth/react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import {
-  Pencil, Trash2, Plus, CheckCircle2, Circle,
-  Loader2, X, CreditCard, Clock, Calendar,
-  ChevronRight, Check, FileText,
+  Pencil, Trash2, Plus, CheckCircle2,
+  Loader2, X, CreditCard, Clock, ChevronRight, Check, FileText,
   BookOpen, MessageSquare, Send, Layers, TrendingDown, Users, Receipt, LifeBuoy,
 } from 'lucide-react'
 import { STATUS_META } from '@/lib/ventures'
@@ -43,6 +42,7 @@ import { canDo } from '@/lib/rbac'
 import ProjectFilesCard from '@/components/admin/projects/ProjectFilesCard'
 import TeamMembersField, { teamFromProject } from '@/components/admin/projects/TeamMembersField'
 import { FilteredList } from '@/components/ui/ListFilters'
+import ProjectTasks from '@/components/tasks/ProjectTasks'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -89,13 +89,6 @@ const STATUS_DOT = {
   RENEWED:       'bg-blue-500',
   ON_HOLD:       'bg-yellow-500',
   CANCELLED:     'bg-red-500',
-}
-const TASK_STATUS_DOT = {
-  TODO:        'bg-gray-400',
-  IN_PROGRESS: 'bg-blue-500',
-  IN_REVIEW:   'bg-purple-500',
-  COMPLETED:   'bg-green-500',
-  CANCELLED:   'bg-red-500',
 }
 const ASSIGN_STATUS_BADGE = {
   ASSIGNED: 'primary', ACCEPTED: 'teal', IN_PROGRESS: 'purple', COMPLETED: 'success', CANCELLED: 'danger',
@@ -246,87 +239,6 @@ function StatusModal({ project, onClose, onSaved, onRenewed }) {
         <Textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="Cancellation reason…"
           className="min-h-0 resize-none" />
       )}
-    </DialogShell>
-  )
-}
-
-// ─── TaskModal ────────────────────────────────────────────────────────────────
-
-function TaskModal({ projectId, task, onClose, onSaved }) {
-  const isEdit = !!task
-  const [form, setForm] = useState({
-    title:       task?.title       ?? '',
-    description: task?.description ?? '',
-    status:      task?.status      ?? 'TODO',
-    priority:    task?.priority    ?? 'MEDIUM',
-    assignedEmployeeId: String(task?.assignedEmployeeId?.id ?? task?.assignedEmployeeId?._id ?? task?.assignedEmployeeId ?? ''),
-    dueDate:     task?.dueDate     ? dhakaDayKey(task.dueDate) : '',
-  })
-  const [saving, setSaving] = useState(false)
-  const [members, setMembers] = useState([])
-
-  useEffect(() => {
-    // Tasks are assigned to in-house employees (Employee ids), not users.
-    fetch('/api/employees?limit=200').then(r => r.json()).then(j => setMembers(j.data ?? [])).catch(() => {})
-  }, [])
-
-  async function save() {
-    if (!form.title.trim()) { toast.error('Title required'); return }
-    setSaving(true)
-    try {
-      const url    = isEdit ? `/api/projects/${projectId}/tasks/${task.id}` : `/api/projects/${projectId}/tasks`
-      const method = isEdit ? 'PUT' : 'POST'
-      const body   = { ...form, dueDate: form.dueDate || null, assignedEmployeeId: form.assignedEmployeeId || null }
-      const res    = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      const json   = await res.json()
-      if (!res.ok) throw new Error(json.error)
-      toast.success(isEdit ? 'Task updated' : 'Task created')
-      onSaved()
-      onClose()
-    } catch (err) { toast.error(err.message) }
-    finally { setSaving(false) }
-  }
-
-  return (
-    <DialogShell
-      title={isEdit ? 'Edit task' : 'New task'}
-      onClose={onClose}
-      footer={<>
-        <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button onClick={save} loading={saving}>{isEdit ? 'Save' : 'Create task'}</Button>
-      </>}
-    >
-      <Field label="Title" required>
-        <Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
-          placeholder="Task title" />
-      </Field>
-      <Field label="Description">
-        <Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-          placeholder="Optional" rows={2} className="min-h-0 resize-none" />
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Status">
-          <Select value={form.status} onChange={v => setForm(f => ({ ...f, status: v ?? 'TODO' }))}
-            options={['TODO','IN_PROGRESS','IN_REVIEW','COMPLETED','CANCELLED'].map(s => ({ value: s, label: humanize(s) }))}
-            placeholder="Select…"
-          />
-        </Field>
-        <Field label="Priority">
-          <Select value={form.priority} onChange={v => setForm(f => ({ ...f, priority: v ?? 'MEDIUM' }))}
-            options={['LOW','MEDIUM','HIGH','URGENT'].map(p => ({ value: p, label: humanize(p) }))}
-            placeholder="Select…"
-          />
-        </Field>
-        <Field label="Assigned to">
-          <Select value={form.assignedEmployeeId} onChange={v => setForm(f => ({ ...f, assignedEmployeeId: v ?? '' }))}
-            options={members.filter(m => m.userId?.name).map(m => ({ value: m.id, label: m.userId.name }))}
-            placeholder="Unassigned"
-          />
-        </Field>
-        <Field label="Due date">
-          <DatePicker value={form.dueDate || null} onChange={v => setForm(f => ({ ...f, dueDate: v ?? '' }))} />
-        </Field>
-      </div>
     </DialogShell>
   )
 }
@@ -850,7 +762,6 @@ export default function ProjectDetailPage() {
   const [expenseModal,   setExpenseModal]   = useState(false)
   const [paymentModal,   setPaymentModal]   = useState(false)
   const [taskModal,      setTaskModal]      = useState(false)
-  const [editingTask,    setEditingTask]    = useState(null)
   const [payments,            setPayments]            = useState([])
   const [paymentsLoaded,      setPaymentsLoaded]      = useState(false)
   // Invoices tab
@@ -1191,28 +1102,6 @@ export default function ProjectDetailPage() {
     finally { setProcessingExpense(null) }
   }
 
-  async function handleDeleteTask(taskId) {
-    if (!confirm('Delete this task?')) return
-    try {
-      const res = await fetch(`/api/projects/${id}/tasks/${taskId}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error((await res.json()).error)
-      toast.success('Task deleted')
-      load()
-    } catch (err) { toast.error(err.message) }
-  }
-
-  async function handleToggleTask(task) {
-    const newStatus = task.status === 'COMPLETED' ? 'TODO' : 'COMPLETED'
-    try {
-      const res = await fetch(`/api/projects/${id}/tasks/${task.id}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...task, status: newStatus }),
-      })
-      if (!res.ok) throw new Error((await res.json()).error)
-      load()
-    } catch (err) { toast.error(err.message) }
-  }
-
   async function handleDelete() {
     if (!confirm(`Delete "${project?.name}"? This can't be undone.`)) return
     try {
@@ -1504,9 +1393,11 @@ export default function ProjectDetailPage() {
                 <CardTitle>Quick actions</CardTitle>
               </CardHeader>
               <CardContent className="space-y-0.5 px-3 pb-3">
-                <Button variant="ghost" className="w-full justify-start" onClick={() => { setTab('tasks'); setTaskModal(true) }}>
-                  <Plus className="text-gray-400" /> New task
-                </Button>
+                {canDo(session, 'tasks.create') && (
+                  <Button variant="ghost" className="w-full justify-start" onClick={() => { setTab('tasks'); setTaskModal(true) }}>
+                    <Plus className="text-gray-400" /> New task
+                  </Button>
+                )}
                 {canSubmitOwnExpense && (
                   <Button variant="ghost" className="w-full justify-start" href={`/admin/my-expenses?project=${id}`}>
                     <Receipt className="text-gray-400" /> Submit my expense
@@ -1530,91 +1421,7 @@ export default function ProjectDetailPage() {
       )}
 
       {/* ── TASKS ── */}
-      {tab === 'tasks' && (
-        <Card className="overflow-hidden">
-          <CardHeader className="border-b border-gray-100 pb-4">
-            <div>
-              <CardTitle>Tasks</CardTitle>
-              <CardDescription>{doneTasks} of {totalTasks} completed</CardDescription>
-            </div>
-            <CardAction>
-              <Button variant="outline" size="sm" onClick={() => { setEditingTask(null); setTaskModal(true) }}>
-                <Plus /> New task
-              </Button>
-            </CardAction>
-          </CardHeader>
-
-          {totalTasks > 0 && (
-            <div className="border-b border-gray-100 px-5 py-3">
-              <div className="flex items-center gap-3">
-                <div className="h-1.5 flex-1 rounded-full bg-gray-100">
-                  <div className="h-1.5 rounded-full bg-gray-900 transition-all" style={{ width: `${taskPct}%` }} />
-                </div>
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{taskPct}%</span>
-              </div>
-            </div>
-          )}
-
-          {totalTasks === 0 ? (
-            <EmptyState
-              icon={Circle}
-              title="No tasks yet"
-              action={<Button variant="outline" size="sm" onClick={() => setTaskModal(true)}><Plus /> New task</Button>}
-            />
-          ) : (
-            <FilteredList rows={project.tasks} text={t => [t.title, t.description, t.status, t.priority, t.assignedTo?.userId?.name ?? t.assignedTo?.name]} date={t => t.dueDate} placeholder="Task or person…" dateLabel="Due any day">{shown => (
-              <div className="divide-y divide-gray-100">
-                {shown.map(t => {
-                  const isDone = t.status === 'COMPLETED'
-                  return (
-                    <div key={t.id ?? t._id} className="group flex items-start gap-3 px-5 py-3.5 transition-colors hover:bg-gray-50/70">
-                      <button onClick={() => handleToggleTask(t)} className="mt-0.5 shrink-0" aria-label={isDone ? 'Mark as to do' : 'Mark as completed'}>
-                        {isDone
-                          ? <CheckCircle2 className="size-[18px] text-emerald-600" />
-                          : <Circle className="size-[18px] text-gray-300 transition-colors group-hover:text-gray-400" />
-                        }
-                      </button>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <p className={cn('text-sm', isDone ? 'text-gray-400 line-through' : 'font-medium text-gray-900')}>
-                            {t.title}
-                          </p>
-                          <div className="flex items-center gap-1.5">
-                            <span className={`size-1.5 shrink-0 rounded-full ${TASK_STATUS_DOT[t.status] ?? 'bg-gray-400'}`} />
-                            <span className="text-xs text-muted-foreground">{humanize(t.status)}</span>
-                          </div>
-                          {t.priority && t.priority !== 'MEDIUM' && (
-                            <span className="text-xs text-muted-foreground">{humanize(t.priority)}</span>
-                          )}
-                        </div>
-                        {t.description && <p className="mt-0.5 truncate text-xs text-muted-foreground">{t.description}</p>}
-                        {t.dueDate && (
-                          <div className="mt-1.5 flex items-center gap-1">
-                            <Calendar className="size-3.5 text-gray-400" />
-                            <span className={`text-xs ${isPastDay(t.dueDate) && !isDone && t.status !== 'CANCELLED' ? 'font-medium text-red-600' : 'text-muted-foreground'}`}>
-                              {fmtDate(t.dueDate)}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
-                        <Button variant="ghost" size="icon-sm" aria-label="Edit task" className="text-gray-400"
-                          onClick={() => { setEditingTask(t); setTaskModal(true) }}>
-                          <Pencil />
-                        </Button>
-                        <Button variant="ghost" size="icon-sm" aria-label="Delete task" className="text-gray-400 hover:bg-red-50 hover:text-red-600"
-                          onClick={() => handleDeleteTask(t.id ?? t._id)}>
-                          <Trash2 />
-                        </Button>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}</FilteredList>
-          )}
-        </Card>
-      )}
+      {tab === 'tasks' && <ProjectTasks project={project} reload={load} form={taskModal} setForm={setTaskModal} />}
 
       {/* ── INVOICES ── */}
       {tab === 'invoices' && (
@@ -2584,14 +2391,6 @@ export default function ProjectDetailPage() {
       {paymentModal && (
         <PaymentModal projectId={id} project={project} onClose={() => setPaymentModal(false)}
           onSaved={() => { load(); setPaymentsLoaded(false); loadPayments() }} />
-      )}
-      {(taskModal || editingTask) && (
-        <TaskModal
-          projectId={id}
-          task={editingTask}
-          onClose={() => { setTaskModal(false); setEditingTask(null) }}
-          onSaved={() => load()}
-        />
       )}
     </div>
   )

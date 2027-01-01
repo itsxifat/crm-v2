@@ -14,6 +14,7 @@ import { codeEquals, compactCode } from '@/lib/codes'
 import {
   RevisionError, applyDueRevisions, assertSalaryEditable, recordSalaryEdit, salaryForPeriod, currentPeriod,
 } from '@/lib/hr/salaryRevisions'
+import { projectMap } from '@/lib/tasks/share'
 import { z } from 'zod'
 
 // Employee e-TIN (12 digits) — needed for salary TDS (s.86) certificates.
@@ -85,18 +86,20 @@ export async function GET(request, { params }) {
 
     const [tasks, attendance, leaves] = await Promise.all([
       Task.find({ assignedEmployeeId: params.id })
-        .sort({ createdAt: -1 })
-        .populate({ path: 'projectId', select: 'id name' }),
+        .sort({ createdAt: -1 }),
       Attendance.find({ employeeId: params.id }).sort({ date: -1 }).limit(30),
       Leave.find({ employeeId: params.id }).sort({ createdAt: -1 }),
     ])
+
+    const projects = await projectMap(session, tasks)
+    const taskRows = tasks.map(t => ({ ...t.toJSON(), projectId: projects.get(String(t._id)) ?? null }))
 
     const completedTasks  = tasks.filter(t => t.status === 'COMPLETED').length
     const totalTasks      = tasks.length
     const completionRate  = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
 
     return NextResponse.json({
-      data: maskDoc(session, { ...employee.toJSON(), tasks, attendance, leaves, completedTasks, totalTasks, completionRate }, EMPLOYEE_PII),
+      data: maskDoc(session, { ...employee.toJSON(), tasks: taskRows, attendance, leaves, completedTasks, totalTasks, completionRate }, EMPLOYEE_PII),
     })
   } catch (err) {
     console.error('[GET /api/employees/[id]]', err)

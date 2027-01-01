@@ -15,6 +15,9 @@ import { syncSoon } from '@/lib/encloud/sync'
 import { getConfig } from '@/lib/getConfig'
 import { checkProjectVentures } from '@/lib/units'
 import { checkProjectTeam } from '@/lib/projectTeam'
+import { meOf, rightsOn } from '@/lib/tasks/access'
+import { deadlineOf } from '@/lib/tasks/deadline'
+import { drop } from '@/lib/tasks/files'
 import mongoose from 'mongoose'
 
 // Only the client fields the project UI needs — never the client's KYC,
@@ -51,12 +54,18 @@ export async function GET(_, { params }) {
             .populate('reviewedBy', 'name')
         : Promise.resolve([]),
       ProjectRenewal.find({ projectId: params.id }).sort({ periodStart: -1 }),
-      Task.find({ projectId: params.id }).sort({ createdAt: -1 }),
+      Task.find({ projectId: params.id }).sort({ createdAt: -1 }).populate({ path: 'assignedEmployeeId', select: 'userId', populate: { path: 'userId', select: 'name avatar' } }),
       Milestone.find({ projectId: params.id }).sort({ dueDate: 1 }),
     ])
 
     const data = project.toJSON()
-    data.tasks      = tasks.map(t => t.toJSON())
+    // Anyone on the project sees what is being done; only some may open the task itself.
+    const me = canDo(session, 'tasks.view') && session.user.role !== 'FREELANCER' ? await meOf(session) : null
+    data.tasks      = tasks.map(t => ({
+      ...t.toJSON(), assignedEmployeeId: t.assignedEmployeeId ? String(t.assignedEmployeeId._id) : null,
+      person: t.assignedEmployeeId?.userId ? { name: t.assignedEmployeeId.userId.name, avatar: t.assignedEmployeeId.userId.avatar ?? null } : null,
+      due: deadlineOf(t), canOpen: !!me && !!rightsOn(me, t),
+    }))
     data.renewals   = renewals.map(r => r.toJSON())
     data.milestones = milestones.map(m => m.toJSON())
 
@@ -310,6 +319,7 @@ export async function DELETE(request, { params }) {
 
     const project = await Project.findByIdAndDelete(params.id)
     if (!project) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    const taskFiles = await Task.find({ projectId: params.id }).select('files submissions.files').lean()
     await Promise.all([
       ProjectExpense.deleteMany({ projectId: params.id }),
       ProjectRenewal.deleteMany({ projectId: params.id }),
@@ -320,6 +330,7 @@ export async function DELETE(request, { params }) {
       // Customers keep their tickets, just no longer about a project.
       SupportTicket.updateMany({ projectId: params.id }, { $set: { projectId: null } }),
     ])
+    await drop(taskFiles.flatMap(t => [...(t.files ?? []), ...(t.submissions ?? []).flatMap(s => s.files ?? [])]))
 
     logActivity({
       userId:   session.user.id,

@@ -3,29 +3,17 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
-import { Task, Timesheet, Comment, Attachment, Employee, Freelancer } from '@/models'
-import { canDo, requirePerm, requireStaff } from '@/lib/rbac'
+import { Task, Timesheet, Comment, Attachment, Freelancer } from '@/models'
 import { getMyCompanyIds } from '@/lib/clientAccess'
 import { isValidObjectId } from '@/lib/objectId'
 import { TASK_ASSIGNEE_SELECT, isStaff } from '@/lib/taskAccess'
 import { logActivity } from '@/lib/logActivity'
-import { createNotification } from '@/lib/createNotification'
-import { z } from 'zod'
-
-const updateTaskSchema = z.object({
-  title:                z.string().min(1).optional(),
-  description:          z.string().optional().nullable(),
-  status:               z.enum(['TODO','IN_PROGRESS','IN_REVIEW','COMPLETED','CANCELLED']).optional(),
-  priority:             z.enum(['LOW','MEDIUM','HIGH','URGENT']).optional(),
-  dueDate:              z.string().optional().nullable(),
-  estimatedHours:       z.number().positive().optional().nullable(),
-  actualHours:          z.number().optional().nullable(),
-  assignedEmployeeId:   z.string().optional().nullable(),
-  assignedFreelancerId: z.string().optional().nullable(),
-  isClientVisible:      z.boolean().optional(),
-  position:             z.number().int().optional(),
-  tags:                 z.string().optional().nullable(),
-})
+import { TaskError, meOf, openTask, rightsOn } from '@/lib/tasks/access'
+import { readInput, taskRoute } from '@/lib/tasks/http'
+import { forCustomer, legacyEdit } from '@/lib/tasks/legacy'
+import { legacyTask } from '@/lib/tasks/serialize'
+import { act, deleteTask } from '@/lib/tasks/service'
+import { projectMap } from '@/lib/tasks/share'
 
 const ASSIGNEE_POPULATE = [
   { path: 'assignedEmployeeId',   select: TASK_ASSIGNEE_SELECT, populate: { path: 'userId', select: 'id name avatar' } },
@@ -52,12 +40,8 @@ export async function GET(request, { params }) {
 
     // Enforce visibility by role
     const { role } = session.user
-    if (role === 'EMPLOYEE') {
-      const employee = await Employee.findOne({ userId: session.user.id }).lean()
-      const assignedId = task.assignedEmployeeId?._id ?? task.assignedEmployeeId
-      if (!employee || assignedId?.toString() !== employee._id.toString()) {
-        return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-      }
+    if (isStaff(session)) {
+      if (!rightsOn(await meOf(session), task)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     } else if (role === 'FREELANCER') {
       const freelancer = await Freelancer.findOne({ userId: session.user.id }).lean()
       const assignedId = task.assignedFreelancerId?._id ?? task.assignedFreelancerId
@@ -97,6 +81,9 @@ export async function GET(request, { params }) {
 
     const taskJson = task.toJSON()
     if (taskJson.projectId && typeof taskJson.projectId === 'object') delete taskJson.projectId.clientId
+    if (staff) taskJson.projectId = (await projectMap(session, [task])).get(String(task._id)) ?? null
+
+    if (role === 'CLIENT') return NextResponse.json({ data: { ...forCustomer(taskJson), comments, attachments, timesheets: [], _count: { comments: commentCount, attachments: attachmentCount, timesheets: 0 } } })
 
     return NextResponse.json({
       data: {
@@ -108,178 +95,38 @@ export async function GET(request, { params }) {
       },
     })
   } catch (err) {
+    if (err instanceof TaskError) return NextResponse.json({ error: err.message }, { status: err.status })
     console.error('[GET /api/tasks/[id]]', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
 
-// PUT /api/tasks/[id]
-export async function PUT(request, { params }) {
-  try {
-    const session = await getServerSession(authOptions)
-    const notStaff = requireStaff(session)
-    if (notStaff) return notStaff
-    const denied = requirePerm(session, 'tasks.update')
-    if (denied) return denied
-    if (!isValidObjectId(params.id)) return NextResponse.json({ error: 'Task not found' }, { status: 404 })
+// PUT /api/tasks/[id] — { title?, description?, priority?, dueDate?, assignedEmployeeId?, status?, … }
+export const PUT = taskRoute('PUT /api/tasks/[id]', async ({ request, me, params }) => {
+  const { task, rights } = await openTask(me, params.id)
+  const { body } = await readInput(request)
+  await legacyEdit({ me, task, rights, body })
+  logActivity({ userId: me.uid, userRole: me.role, action: body.status ? 'STATUS_CHANGE' : 'UPDATE', entity: 'TASK', entityId: params.id, changes: JSON.stringify({ title: task.title, status: task.status }), request })
+  return reply(me, task)
+})
 
-    await connectDB()
+// PATCH /api/tasks/[id] — { action: 'accept' | 'decline', reason? } by whoever it is given to.
+export const PATCH = taskRoute('PATCH /api/tasks/[id]', async ({ request, me, params }) => {
+  const { task, rights } = await openTask(me, params.id)
+  const { body } = await readInput(request)
+  if (!['accept', 'decline'].includes(body.action)) throw new TaskError('action must be "accept" or "decline"')
+  await act({ me, task, rights, body: { action: body.action, reason: body.reason } })
+  return reply(me, task)
+})
 
-    const body   = await request.json()
-    const parsed = updateTaskSchema.safeParse(body)
-    if (!parsed.success) {
-      return NextResponse.json({ error: 'Validation failed', details: parsed.error.flatten() }, { status: 422 })
-    }
+export const DELETE = taskRoute('DELETE /api/tasks/[id]', async ({ request, me, params }) => {
+  const { task, rights } = await openTask(me, params.id, 'remove')
+  await deleteTask({ task, rights })
+  logActivity({ userId: me.uid, userRole: me.role, action: 'DELETE', entity: 'TASK', entityId: params.id, changes: JSON.stringify({ title: task.title }), request })
+  return { success: true }
+})
 
-    const data = { ...parsed.data }
-    if (data.dueDate) data.dueDate = new Date(data.dueDate)
-    // Freelancer assignment on tasks is deprecated — never settable here.
-    delete data.assignedFreelancerId
-    if (data.assignedEmployeeId && !isValidObjectId(data.assignedEmployeeId))
-      return NextResponse.json({ error: 'Invalid assignee' }, { status: 400 })
-
-    // Employees may only edit tasks assigned to them.
-    const filter = { _id: params.id }
-    if (session.user.role === 'EMPLOYEE') {
-      const employee = await Employee.findOne({ userId: session.user.id }).select('_id').lean()
-      if (!employee) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-      filter.assignedEmployeeId = employee._id
-    }
-
-    const current = await Task.findOne(filter).select('assignedEmployeeId').lean()
-    if (!current) return NextResponse.json({ error: 'Task not found' }, { status: 404 })
-
-    // Only an actual change of assignee counts as (re)assignment.
-    const assigneeChanged = data.assignedEmployeeId !== undefined &&
-      String(current.assignedEmployeeId ?? '') !== String(data.assignedEmployeeId ?? '')
-    if (!assigneeChanged) {
-      delete data.assignedEmployeeId
-    } else {
-      if (!canDo(session, 'tasks.assign'))
-        return NextResponse.json({ error: 'You do not have permission to assign tasks' }, { status: 403 })
-      // (Re)assigning to an employee resets the acceptance flow.
-      data.assignmentStatus = 'ASSIGNED'
-      data.acceptedAt = null
-      data.declinedAt = null
-    }
-
-    const task = await Task.findOneAndUpdate(filter, data, { new: true })
-      .populate(ASSIGNEE_POPULATE[0])
-      .populate(ASSIGNEE_POPULATE[1])
-    if (!task) return NextResponse.json({ error: 'Task not found' }, { status: 404 })
-
-    // Notify the (new) assignee so the task surfaces for them to accept.
-    if (assigneeChanged && data.assignedEmployeeId && task.assignedEmployeeId?.userId) {
-      const uid = task.assignedEmployeeId.userId._id ?? task.assignedEmployeeId.userId.id
-      if (uid) {
-        createNotification({
-          userId:  uid.toString(),
-          title:   'Task assigned to you',
-          message: `You've been assigned "${task.title}". Review and accept it.`,
-          type:    'TASK',
-          link:    `/admin/tasks?task=${task._id}`,
-        }).catch(() => {})
-      }
-    }
-
-    const [commentCount, attachmentCount] = await Promise.all([
-      Comment.countDocuments({ taskId: params.id }),
-      Attachment.countDocuments({ taskId: params.id }),
-    ])
-
-    logActivity({
-      userId:   session.user.id,
-      userRole: session.user.role,
-      action:   data.status ? 'STATUS_CHANGE' : 'UPDATE',
-      entity:   'TASK',
-      entityId: params.id,
-      changes:  JSON.stringify({ title: task?.title, ...(data.status ? { status: data.status } : {}) }),
-      request,
-    })
-
-    return NextResponse.json({
-      data: { ...task.toJSON(), _count: { comments: commentCount, attachments: attachmentCount } },
-    })
-  } catch (err) {
-    console.error('[PUT /api/tasks/[id]]', err)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
-  }
-}
-
-// PATCH /api/tasks/[id] — assignee accepts or declines the task.
-export async function PATCH(request, { params }) {
-  try {
-    const session = await getServerSession(authOptions)
-    if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
-
-    await connectDB()
-    const { action } = await request.json()
-    if (!['accept', 'decline'].includes(action)) {
-      return NextResponse.json({ error: 'action must be "accept" or "decline"' }, { status: 422 })
-    }
-
-    const task = await Task.findById(params.id)
-    if (!task) return NextResponse.json({ error: 'Task not found' }, { status: 404 })
-
-    // Only the assigned employee (or a manager/admin) may accept/decline.
-    const isManager = ['SUPER_ADMIN', 'MANAGER'].includes(session.user.role)
-    if (!isManager) {
-      const employee = await Employee.findOne({ userId: session.user.id }).select('_id').lean()
-      if (!employee || String(task.assignedEmployeeId) !== String(employee._id)) {
-        return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-      }
-    }
-
-    if (action === 'accept') {
-      task.assignmentStatus = 'ACCEPTED'
-      task.acceptedAt = new Date()
-    } else {
-      task.assignmentStatus = 'DECLINED'
-      task.declinedAt = new Date()
-    }
-    await task.save()
-
-    return NextResponse.json({ data: task.toJSON() })
-  } catch (err) {
-    console.error('[PATCH /api/tasks/[id]]', err)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
-  }
-}
-
-// DELETE /api/tasks/[id]
-export async function DELETE(request, { params }) {
-  try {
-    const session = await getServerSession(authOptions)
-    if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
-
-    const denied = requirePerm(session, 'tasks.delete')
-    if (denied) return denied
-    if (!isValidObjectId(params.id)) return NextResponse.json({ error: 'Task not found' }, { status: 404 })
-
-    await connectDB()
-    const deleted = await Task.findByIdAndDelete(params.id)
-    if (!deleted) return NextResponse.json({ error: 'Task not found' }, { status: 404 })
-
-    // Cascade: nothing should keep pointing at a deleted task.
-    await Promise.all([
-      Comment.deleteMany({ taskId: deleted._id }),
-      Timesheet.deleteMany({ taskId: deleted._id }),
-      Attachment.deleteMany({ taskId: deleted._id }),
-    ])
-
-    logActivity({
-      userId:   session.user.id,
-      userRole: session.user.role,
-      action:   'DELETE',
-      entity:   'TASK',
-      entityId: params.id,
-      changes:  JSON.stringify({ title: deleted.title }),
-      request,
-    })
-
-    return NextResponse.json({ success: true })
-  } catch (err) {
-    console.error('[DELETE /api/tasks/[id]]', err)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
-  }
+async function reply(me, task) {
+  const [comments, attachments] = await Promise.all([Comment.countDocuments({ taskId: task._id }), Attachment.countDocuments({ taskId: task._id })])
+  return { data: await legacyTask(task, (await projectMap(me.session, [task])).get(String(task._id)), { comments, attachments }) }
 }

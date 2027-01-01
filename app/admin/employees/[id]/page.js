@@ -35,6 +35,7 @@ import {
 } from '@/lib/inventory/constants'
 import { cn } from '@/lib/utils'
 import { FilteredList } from '@/components/ui/ListFilters'
+import ScoreStat from '@/components/tasks/ScoreStat'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -1126,7 +1127,7 @@ export default function EmployeeProfilePage() {
   const [tab,     setTab]     = useState('overview')
 
   const isHR = ['SUPER_ADMIN', 'MANAGER'].includes(session?.user?.role)
-  const { canAny } = usePermission()
+  const { can, canAny } = usePermission()
   // Salary figures are visible to whoever works with salaries (same rule as the API).
   const canSalary = canAny(['hr.salary.revise', 'hr.salary.approve', 'pii.financial.view', 'finance.salary.pay'])
 
@@ -1206,10 +1207,12 @@ export default function EmployeeProfilePage() {
 
           {/* Quick stats */}
           <div className="flex shrink-0 gap-6">
-            <div>
-              <p className="text-2xl font-semibold tracking-tight text-gray-900 tabular-nums">{emp.completionRate ?? 0}%</p>
-              <p className="text-xs text-muted-foreground">Completion</p>
-            </div>
+            {can('tasks.performance') && can('tasks.view') ? <ScoreStat employeeId={id} /> : (
+              <div>
+                <p className="text-2xl font-semibold tracking-tight text-gray-900 tabular-nums">{emp.completionRate ?? 0}%</p>
+                <p className="text-xs text-muted-foreground">Completion</p>
+              </div>
+            )}
             <div>
               <p className="text-2xl font-semibold tracking-tight text-gray-900 tabular-nums">{emp.totalTasks ?? 0}</p>
               <p className="text-xs text-muted-foreground">Tasks</p>
@@ -1389,7 +1392,7 @@ export default function EmployeeProfilePage() {
                     const sm = TASK_STATUS_META[t.status] ?? { label: t.status, variant: 'default' }
                     return (
                       <TableRow key={t.id ?? t._id}>
-                        <TableCell className="text-gray-900">{t.title ?? '—'}</TableCell>
+                        <TableCell className="text-gray-900">{can('tasks.view') ? <Link href={`/admin/tasks/${t.id ?? t._id}`} className="font-medium underline-offset-4 hover:underline">{t.title ?? '—'}</Link> : t.title ?? '—'}</TableCell>
                         <TableCell className="text-gray-500">{t.projectId?.name ?? '—'}</TableCell>
                         <TableCell><Badge variant={sm.variant}>{sm.label}</Badge></TableCell>
                         <TableCell className="text-gray-500 tabular-nums">{fmtDate(t.dueDate)}</TableCell>

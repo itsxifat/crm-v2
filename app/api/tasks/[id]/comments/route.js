@@ -66,7 +66,7 @@ export async function POST(request, { params }) {
 
     await comment.populate({ path: 'authorId', select: 'id name avatar role' })
 
-    taskCommented(await Task.findById(params.id).select('title assignedEmployeeId').lean(), comment.content, session)
+    taskCommented(await Task.findById(params.id).select('title assignedEmployeeId createdBy reviewerId').lean(), comment.content, session)
 
     return NextResponse.json({ data: comment }, { status: 201 })
   } catch (err) {

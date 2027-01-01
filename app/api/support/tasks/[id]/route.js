@@ -12,11 +12,11 @@ async function load(session, id) {
   return { task, ...await openTicket(session, task.ticketId) }
 }
 
-// PATCH /api/support/tasks/[id] — { status?, title?, dueDate? }
+// PATCH /api/support/tasks/[id] — { status?, title?, dueDate? } or { rating: 1–5 }
 export const PATCH = ticketRoute('PATCH /api/support/tasks/[id]', async ({ request, session, params }) => {
   const ctx = await load(session, params.id)
-  const { status, title, dueDate } = await readBody(request) ?? {}
-  await changeTask({ ...ctx, session, status, title, dueDate })
+  const { status, title, dueDate, rating } = await readBody(request) ?? {}
+  await changeTask({ ...ctx, session, status, title, dueDate, rating })
   return { ok: true }
 })
 

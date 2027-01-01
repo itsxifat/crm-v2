@@ -51,10 +51,10 @@ export function PickedFiles({ files, onRemove, disabled }) {
   )
 }
 
-const url = (f, save) => `/api/support/files/${f.id}${save ? '?download=1' : ''}`
 
-/** The files of a message: pictures shown, the rest as links. */
-export function SentFiles({ files, className }) {
+/** The files of a message: pictures shown, the rest as links. `base` is the route that serves them. */
+export function SentFiles({ files, className, base = '/api/support/files' }) {
+  const url = (f, save) => `${base}/${f.id}${save ? '?download=1' : ''}`
   if (!files.length) return null
   const pictures = files.filter(f => f.type.startsWith('image/')), rest = files.filter(f => !f.type.startsWith('image/'))
   return (

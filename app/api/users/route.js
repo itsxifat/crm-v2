@@ -27,8 +27,8 @@ export async function GET(request) {
 
     const adminRoles = ['SUPER_ADMIN', 'MANAGER']
     const isAdmin    = adminRoles.includes(session.user.role)
-    // Assignee lookup for staff who can create/assign tasks (e.g. the project
-    // TaskModal): id + name only, limited to assignable roles.
+    // Assignee lookup for staff who can create/assign tasks: id + name only,
+    // limited to assignable roles.
     const isLookup   = !isAdmin && (canDo(session, 'tasks.assign') || canDo(session, 'tasks.create'))
     if (!isAdmin && !isLookup) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })

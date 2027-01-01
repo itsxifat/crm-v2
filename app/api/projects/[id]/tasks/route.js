@@ -3,27 +3,18 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
-import { Task, Comment, Attachment, Timesheet, Employee, Freelancer, Project } from '@/models'
-import { canAccess } from '@/lib/permissions'
+import { Task, Comment, Attachment, Timesheet, Freelancer, Project } from '@/models'
 import { canDo } from '@/lib/rbac'
+import { canAccessProject } from '@/lib/projectAccess'
 import { getMyCompanyIds } from '@/lib/clientAccess'
 import { isValidObjectId } from '@/lib/objectId'
 import { TASK_ASSIGNEE_SELECT } from '@/lib/taskAccess'
-import { createNotification } from '@/lib/createNotification'
-import { z } from 'zod'
-
-const createTaskSchema = z.object({
-  title:                z.string().min(1),
-  description:          z.string().optional().nullable(),
-  status:               z.enum(['TODO','IN_PROGRESS','IN_REVIEW','COMPLETED','CANCELLED']).default('TODO'),
-  priority:             z.enum(['LOW','MEDIUM','HIGH','URGENT']).default('MEDIUM'),
-  dueDate:              z.string().optional().nullable(),
-  estimatedHours:       z.number().positive().optional().nullable(),
-  // Tasks are for in-house employees only.
-  assignedEmployeeId:   z.string().optional().nullable(),
-  isClientVisible:      z.boolean().default(false),
-  tags:                 z.string().optional().nullable(),
-})
+import { json } from '@/lib/mobile/http'
+import { TaskError, meOf, taskScope } from '@/lib/tasks/access'
+import { readInput, taskRoute } from '@/lib/tasks/http'
+import { forCustomer, fromLegacy } from '@/lib/tasks/legacy'
+import { legacyTask } from '@/lib/tasks/serialize'
+import { createTasks } from '@/lib/tasks/service'
 
 // GET /api/projects/[id]/tasks
 export async function GET(request, { params }) {
@@ -44,10 +35,10 @@ export async function GET(request, { params }) {
     const filter = { projectId: params.id }
     if (status) filter.status = status
 
-    if (role === 'EMPLOYEE') {
-      const employee = await Employee.findOne({ userId: session.user.id }).lean()
-      if (employee) filter.assignedEmployeeId = employee._id
-      else filter._id = null // no employee record → show nothing
+    if (['SUPER_ADMIN', 'MANAGER', 'EMPLOYEE'].includes(role)) {
+      if (!canDo(session, 'tasks.view') || !(await canAccessProject(session, params.id))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+      const scope = taskScope(await meOf(session))
+      if (scope.$or) filter.$and = [scope]
     } else if (role === 'FREELANCER') {
       const freelancer = await Freelancer.findOne({ userId: session.user.id }).lean()
       if (freelancer) filter.assignedFreelancerId = freelancer._id
@@ -79,7 +70,7 @@ export async function GET(request, { params }) {
     const timesheetMap  = Object.fromEntries(timesheetCounts.map(t => [t._id.toString(), t.count]))
 
     const enriched = tasks.map(t => ({
-      ...t.toJSON(),
+      ...(role === 'CLIENT' ? forCustomer(t.toJSON()) : t.toJSON()),
       _count: {
         comments:    commentMap[t._id.toString()]    ?? 0,
         attachments: attachmentMap[t._id.toString()] ?? 0,
@@ -89,74 +80,15 @@ export async function GET(request, { params }) {
 
     return NextResponse.json({ data: enriched })
   } catch (err) {
+    if (err instanceof TaskError) return NextResponse.json({ error: err.message }, { status: err.status })
     console.error('[GET /api/projects/[id]/tasks]', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
 
-// POST /api/projects/[id]/tasks
-export async function POST(request, { params }) {
-  try {
-    const session = await getServerSession(authOptions)
-    if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
-    if (!canAccess(session, 'tasks', 'create'))
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-    if (!isValidObjectId(params.id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-
-    await connectDB()
-
-    const body   = await request.json()
-    const parsed = createTaskSchema.safeParse(body)
-    if (!parsed.success) {
-      return NextResponse.json({ error: 'Validation failed', details: parsed.error.flatten() }, { status: 422 })
-    }
-
-    // Assigning a task to someone needs the separate 'Assign Tasks' permission.
-    if (parsed.data.assignedEmployeeId) {
-      if (!canDo(session, 'tasks.assign'))
-        return NextResponse.json({ error: 'You do not have permission to assign tasks' }, { status: 403 })
-      if (!isValidObjectId(parsed.data.assignedEmployeeId))
-        return NextResponse.json({ error: 'Invalid assignee' }, { status: 400 })
-    }
-
-    if (!(await Project.exists({ _id: params.id })))
-      return NextResponse.json({ error: 'Project not found' }, { status: 404 })
-
-    const data = { ...parsed.data, projectId: params.id }
-    if (data.dueDate) data.dueDate = new Date(data.dueDate)
-
-    // Get max position for status column
-    const maxPosTask = await Task.findOne({ projectId: params.id, status: data.status })
-      .sort({ position: -1 })
-      .select('position')
-      .lean()
-    data.position = (maxPosTask?.position ?? 0) + 1
-
-    const task = await new Task(data).save()
-    await task.populate([
-      { path: 'assignedEmployeeId',   select: TASK_ASSIGNEE_SELECT, populate: { path: 'userId', select: 'id name avatar' } },
-      { path: 'assignedFreelancerId', select: TASK_ASSIGNEE_SELECT, populate: { path: 'userId', select: 'id name avatar' } },
-    ])
-
-    // Notify the assigned employee so the task actually surfaces for them to accept.
-    if (task.assignedEmployeeId) {
-      const assigneeUserId = task.assignedEmployeeId?.userId?._id ?? task.assignedEmployeeId?.userId?.id
-      if (assigneeUserId) {
-        createNotification({
-          userId:  assigneeUserId.toString(),
-          title:   'New task assigned',
-          message: `You've been assigned "${task.title}". Review and accept it.`,
-          type:    'TASK',
-          link:    `/admin/tasks?task=${task._id}`,
-        }).catch(() => {})
-      }
-    }
-
-    return NextResponse.json({
-      data: { ...task.toJSON(), _count: { comments: 0, attachments: 0 } },
-    }, { status: 201 })
-  } catch (err) {
-    console.error('[POST /api/projects/[id]/tasks]', err)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
-  }
-}
+// POST /api/projects/[id]/tasks — a task on this project. The project page uses POST /api/work.
+export const POST = taskRoute('POST /api/projects/[id]/tasks', async ({ request, me, params }) => {
+  const { body } = await readInput(request)
+  const [task] = await createTasks({ me, body: fromLegacy({ ...body, projectId: params.id }) })
+  return json({ data: { ...await legacyTask(task, null), projectId: params.id } }, 201)
+})

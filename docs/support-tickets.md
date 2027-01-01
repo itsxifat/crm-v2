@@ -16,6 +16,8 @@ the work, all in one conversation per ticket.
   work and a due date for each if you like. They join the conversation, see it in their own panel and
   reply under their own name.
 - **Work** lists every piece of work on all tickets, with who does it, its due date and its state.
+- **Tasks.** An employee's ticket work also shows in their task panel. Once it is done, whoever gave it can
+  give it stars there, and it counts in their score ([tasks.md](tasks.md)).
 
 ## Status
 

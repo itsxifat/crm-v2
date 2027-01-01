@@ -11,6 +11,11 @@ const TicketTaskSchema = new mongoose.Schema({
   status:    { type: String, enum: ['TODO', 'IN_PROGRESS', 'DONE'], default: 'TODO' },
   createdBy: id('User', { default: null }),
   doneAt:    { type: Date, default: null },
+  // Stars from whoever gave the work; part of an employee's score (lib/tasks/score.js).
+  rating:    { type: Number, min: 1, max: 5, default: null },
+  ratedBy:   id('User', { default: null }),
+  // The deadline each reminder went out for (lib/tasks/worker.js).
+  reminded:  { soonFor: { type: Date, default: null }, lateFor: { type: Date, default: null } },
 }, {
   timestamps: true,
   toJSON: { virtuals: true, transform(_, ret) { ret.id = ret._id.toString(); delete ret._id; delete ret.__v; return ret } },

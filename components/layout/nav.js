@@ -50,7 +50,8 @@ export const NAV = [
     icon: Briefcase,
     items: [
       { href: '/admin/projects', label: 'Projects', keywords: 'jobs work', icon: Briefcase,     permission: 'projects.view' },
-      { href: '/admin/tasks',    label: 'Tasks', keywords: 'todo to-do work',    icon: ClipboardList, permission: 'tasks.view' },
+      { href: '/admin/tasks',    label: 'Tasks', keywords: 'todo to-do work',    icon: ClipboardList, permission: 'tasks.view', exclude: ['/admin/tasks/performance'] },
+      { href: '/admin/tasks/performance', label: 'Performance', keywords: 'employee score stars rating deadlines', icon: TrendingUp, permission: 'tasks.performance' },
     ],
   },
   {
@@ -137,6 +138,7 @@ export const COMMAND_EXTRAS = [
   { group: 'Create', href: '/admin/invoices/new',            label: 'New invoice',       icon: Plus, permission: 'sales.invoices.create' },
   { group: 'Create', href: '/admin/quotations/new',          label: 'New quotation',     icon: Plus, permission: 'sales.quotations.create' },
   { group: 'Create', href: '/admin/projects/new',            label: 'New project',       icon: Plus, permission: 'projects.create' },
+  { group: 'Create', href: '/admin/tasks?new=1',             label: 'New task',          icon: Plus, permission: 'tasks.create' },
   { group: 'Create', href: '/admin/inventory/purchases/new', label: 'New purchase bill', icon: Plus, permission: 'inventory.purchase' },
   { group: 'Create', href: '/admin/mail?compose=1',          label: 'New email',         icon: PenSquare },
   { group: 'Create', href: '/admin/organizer?new=1',         label: 'New organizer',     icon: Plus, permission: 'organizer.manage' },

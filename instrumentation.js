@@ -27,6 +27,15 @@ export async function register() {
       console.error('[mobile-worker] failed to start:', err?.message || err)
     }
   }
+  // Tasks: a word before a deadline and when one has passed.
+  if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.TASKS_WORKER !== 'off') {
+    try {
+      const { startTasksWorker } = await import('./lib/tasks/worker')
+      startTasksWorker()
+    } catch (err) {
+      console.error('[tasks-worker] failed to start:', err?.message || err)
+    }
+  }
   // WhatsApp (Meta Cloud API): queued messages and due / overdue reminders.
   if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.WHATSAPP_WORKER !== 'off') {
     try {

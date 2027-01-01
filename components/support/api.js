@@ -15,19 +15,19 @@ export async function call(url, { method = 'GET', body } = {}) {
 }
 
 /** POST a form with files; onProgress gets 0–1 while they upload. */
-export function postForm(url, fields, files, onProgress) {
+export function postForm(url, fields, files, onProgress, method = 'POST') {
   const form = new FormData()
   for (const [k, v] of Object.entries(fields)) if (v !== null && v !== undefined) form.append(k, v)
   for (const f of files ?? []) form.append('files', f, f.name)
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest()
-    x.open('POST', url)
+    x.open(method, url)
     x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total) }
     x.onload = () => {
       let data = {}
       try { data = JSON.parse(x.responseText) } catch { /* not ours: a proxy's page */ }
       if (x.status >= 200 && x.status < 300) resolve(data)
-      else reject(new Error(data.error || (x.status === 413 ? 'The files are too large to send together' : 'It was not sent. Try again')))
+      else reject(Object.assign(new Error(data.error || (x.status === 413 ? 'The files are too large to send together' : 'It was not sent. Try again')), { status: x.status }))
     }
     x.onerror = () => reject(new Error('No connection. Nothing was sent, try again'))
     x.send(form)
