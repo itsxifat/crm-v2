@@ -116,8 +116,9 @@ function NavGroup({ group, open, onToggle, collapsed, pathname, searchParams, on
                   onClick={onNavigate}
                   tabIndex={open ? undefined : -1}
                   aria-current={active ? 'page' : undefined}
-                  className={cn(itemBase, 'h-7 px-2 text-[13px]', active ? itemOn : itemIdle)}
+                  className={cn(itemBase, 'h-7 px-2 text-[13px]', item.action && 'gap-1.5', active ? itemOn : itemIdle)}
                 >
+                  {item.action && <item.icon className="size-3.5 shrink-0 text-gray-500 group-hover/item:text-gray-900" />}
                   <span className="truncate">{item.label}</span>
                 </Link>
               </li>

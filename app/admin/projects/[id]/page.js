@@ -1395,7 +1395,7 @@ export default function ProjectDetailPage() {
               <CardContent className="space-y-0.5 px-3 pb-3">
                 {canDo(session, 'tasks.create') && (
                   <Button variant="ghost" className="w-full justify-start" onClick={() => { setTab('tasks'); setTaskModal(true) }}>
-                    <Plus className="text-gray-400" /> New task
+                    <Plus className="text-gray-400" /> {canDo(session, 'tasks.assign') ? 'Assign task' : 'New task'}
                   </Button>
                 )}
                 {canSubmitOwnExpense && (

@@ -16,8 +16,21 @@ const STAFF = ['SUPER_ADMIN', 'MANAGER', 'EMPLOYEE']
 // `permission` — RBAC permission string, or an array meaning ANY of them (keep it
 // equal to the page's ROUTE_PERMISSIONS entry). SUPER_ADMIN always sees everything.
 // `tab` + `basePath` — the link is a ?tab= view of basePath (active detection).
+// `action` — opens a form instead of a page: shown with a plus, never the active entry.
 export const NAV = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true, permission: 'dashboard.view' },
+  {
+    // Everybody's work, with or without a project.
+    label: 'Tasks',
+    icon: ClipboardList,
+    items: [
+      { href: '/admin/tasks?new=1', label: 'Assign task', keywords: 'new give work employee workforce', icon: Plus, permission: 'tasks.assign', action: true },
+      { href: '/admin/tasks', label: 'Task list', keywords: 'todo to-do work tasks', icon: ClipboardList, permission: 'tasks.view', exclude: ['/admin/tasks/performance'] },
+      { href: '/admin/tasks/performance', label: 'Performance', keywords: 'employee score stars rating deadlines workforce', icon: TrendingUp, permission: 'tasks.performance', exclude: ['/admin/tasks/performance/me'] },
+      // Managers find theirs under Performance.
+      { href: '/admin/tasks/performance/me', label: 'My score', keywords: 'performance stars rating', icon: TrendingUp, permission: 'tasks.view', roles: ['EMPLOYEE'] },
+    ],
+  },
   // No permission: every staff member opens the mailbox; the API limits them to assigned accounts.
   { href: '/admin/mail', label: 'Mail', icon: Mail, exclude: ['/admin/mail/accounts'] },
   // No permission either: without support.view people see the tickets they work on.
@@ -50,8 +63,6 @@ export const NAV = [
     icon: Briefcase,
     items: [
       { href: '/admin/projects', label: 'Projects', keywords: 'jobs work', icon: Briefcase,     permission: 'projects.view' },
-      { href: '/admin/tasks',    label: 'Tasks', keywords: 'todo to-do work',    icon: ClipboardList, permission: 'tasks.view', exclude: ['/admin/tasks/performance'] },
-      { href: '/admin/tasks/performance', label: 'Performance', keywords: 'employee score stars rating deadlines', icon: TrendingUp, permission: 'tasks.performance' },
     ],
   },
   {
@@ -138,7 +149,7 @@ export const COMMAND_EXTRAS = [
   { group: 'Create', href: '/admin/invoices/new',            label: 'New invoice',       icon: Plus, permission: 'sales.invoices.create' },
   { group: 'Create', href: '/admin/quotations/new',          label: 'New quotation',     icon: Plus, permission: 'sales.quotations.create' },
   { group: 'Create', href: '/admin/projects/new',            label: 'New project',       icon: Plus, permission: 'projects.create' },
-  { group: 'Create', href: '/admin/tasks?new=1',             label: 'New task',          icon: Plus, permission: 'tasks.create' },
+  { group: 'Create', href: '/admin/tasks?new=1',             label: 'New task',          icon: Plus, permission: 'tasks.create', roles: ['EMPLOYEE'] },
   { group: 'Create', href: '/admin/inventory/purchases/new', label: 'New purchase bill', icon: Plus, permission: 'inventory.purchase' },
   { group: 'Create', href: '/admin/mail?compose=1',          label: 'New email',         icon: PenSquare },
   { group: 'Create', href: '/admin/organizer?new=1',         label: 'New organizer',     icon: Plus, permission: 'organizer.manage' },
@@ -179,6 +190,7 @@ export function visibleNav(session, ctx = {}) {
 }
 
 export function isItemActive(item, pathname, searchParams) {
+  if (item.action) return false
   const tab = searchParams?.get('tab') ?? null
   const base = item.basePath ?? item.href.split('?')[0]
   if (item.exact) return pathname === base && !tab

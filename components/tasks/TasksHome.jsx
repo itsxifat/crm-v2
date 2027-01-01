@@ -23,7 +23,7 @@ import { Person, PriorityBadge, Stars, StateBadge, day, dueWords } from './bits'
 import { call, useLive } from './api'
 
 const EMPTY = {
-  TODO:  { mine: ['Nothing to do', 'Tasks and ticket work given to you show up here.'], other: ['Nothing open', 'Press New task to give someone work.'] },
+  TODO:  { mine: ['Nothing to do', 'Tasks and ticket work given to you show up here.'], other: ['Nothing open', 'Press Assign task to give someone work.'] },
   LATE:  { mine: ['Nothing is late'], other: ['Nothing is late'] },
   CHECK: { mine: ['Nothing waits for a check'], other: ['Nothing to check', 'Work that was handed in, asked more time for or declined shows up here.'] },
   DONE:  { mine: ['Nothing finished yet'], other: ['Nothing finished yet'] },
@@ -42,7 +42,7 @@ function Row({ r, showPerson, onRate }) {
         </div>
         <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
           {r.ticket && <LifeBuoy className="size-3.5 shrink-0 text-gray-400" aria-label="Support ticket" />}
-          <span className="truncate">{about || 'No project'}</span>
+          <span className="truncate">{about || 'General task'}</span>
           {r.steps && <span className="inline-flex shrink-0 items-center gap-1 tabular-nums"><ListChecks className="size-3.5 text-gray-400" /> {r.steps.done}/{r.steps.total}</span>}
         </p>
       </div>
@@ -81,9 +81,15 @@ export default function TasksHome() {
   const [range, setRange]   = useState(NO_RANGE)
   const [f, setF]           = useState({ person: params.get('person') || '', project: params.get('project') || '', priority: '', kind: '', sort: '' })
   const [page, setPage]     = useState(1)
-  const [form, setForm]     = useState(params.get('new') === '1')
+  const [form, setForm]     = useState(false)
+  const ask = params.get('new') === '1'                // "Assign task" in the menu, also while this page is open
   useEffect(() => { if (old) router.replace(`/admin/tasks/${old}`) }, [old, router])
   useEffect(() => { setPage(1) }, [view, tab, search, range, f])
+  useEffect(() => {
+    if (!ask) return
+    setForm(true)
+    window.history.replaceState(null, '', path)         // so the same link works again once the form is closed
+  }, [ask, path])
 
   const q = addRange(new URLSearchParams({ tab, page: String(page) }), range)
   if (view) q.set('view', view)
@@ -110,7 +116,7 @@ export default function TasksHome() {
       <PageHeader title="Tasks" description="Tasks and ticket work in one place"
         actions={data && <>
           <Button variant="outline" href={data.can.performance ? '/admin/tasks/performance' : '/admin/tasks/performance/me'}><TrendingUp /> {data.can.performance ? 'Performance' : 'My score'}</Button>
-          {data.can.create && <Button onClick={() => setForm(true)}><Plus /> New task</Button>}
+          {data.can.create && <Button onClick={() => setForm(true)}><Plus /> {data.can.give ? 'Assign task' : 'New task'}</Button>}
         </>} />
 
       {data && (data.views.all !== null || data.views.given > 0) && (
@@ -124,7 +130,7 @@ export default function TasksHome() {
 
       <ListFilters search={search} onSearch={setSearch} debounceMs={300} placeholder={mine ? 'Task, project, ticket…' : 'Task, person, project…'} range={range} onRange={setRange} dateLabel="Due any day">
         {!mine && (data?.options.people.length > 1 || f.person) && <FilterSelect value={f.person || 'ANY'} onChange={pick('person')} className="w-44" options={[{ value: 'ANY', label: 'Anyone' }, ...(data?.options.people ?? []).map(p => ({ value: p.id, label: p.name })), { value: 'none', label: 'Nobody yet' }]} />}
-        {(data?.options.projects.length > 0 || f.project) && <FilterSelect value={f.project || 'ANY'} onChange={pick('project')} className="w-44" options={[{ value: 'ANY', label: 'Any project' }, ...(data?.options.projects ?? []).map(p => ({ value: p.id, label: p.name })), { value: 'none', label: 'No project' }]} />}
+        {(data?.options.projects.length > 0 || f.project) && <FilterSelect value={f.project || 'ANY'} onChange={pick('project')} className="w-44" options={[{ value: 'ANY', label: 'Any project' }, ...(data?.options.projects ?? []).map(p => ({ value: p.id, label: p.name })), { value: 'none', label: 'General, no project' }]} />}
         <FilterSelect value={f.priority || 'ANY'} onChange={pick('priority')} className="w-36" options={[{ value: 'ANY', label: 'Any priority' }, ...[...PRIORITIES].reverse().map(p => ({ value: p, label: PRIORITY[p].label }))]} />
         <FilterSelect value={f.kind || 'ANY'} onChange={pick('kind')} className="w-44" options={[{ value: 'ANY', label: 'Tasks and tickets' }, { value: 'TASK', label: 'Tasks only' }, { value: 'TICKET', label: 'Tickets only' }]} />
         <FilterSelect value={f.sort || 'ANY'} onChange={pick('sort')} className="w-36" options={[{ value: 'ANY', label: tab === 'DONE' ? 'Last finished' : tab === 'ALL' ? 'Newest first' : 'Deadline first' }, ...Object.entries(SORTS).filter(([k]) => !(k === 'due' && !['DONE', 'ALL'].includes(tab)) && !(k === 'recent' && tab === 'ALL')).map(([value, label]) => ({ value, label: `By ${label.toLowerCase()}` }))]} />
@@ -133,11 +139,11 @@ export default function TasksHome() {
       <Card className={cn('overflow-hidden transition-opacity', loading && data && 'opacity-60')}>
         {error && !data ? <EmptyState icon={AlertTriangle} title={error.message} action={<Button variant="outline" size="sm" onClick={reload}>Try again</Button>} />
           : !data ? <LoadingSpinner className="py-16" />
-          : !rows.length ? (filtered ? <NoMatches onClear={clear} /> : <EmptyState icon={ClipboardList} title={title} description={description} action={tab === 'TODO' && data.can.create ? <Button variant="outline" size="sm" onClick={() => setForm(true)}><Plus /> New task</Button> : undefined} />)
+          : !rows.length ? (filtered ? <NoMatches onClear={clear} /> : <EmptyState icon={ClipboardList} title={title} description={description} action={tab === 'TODO' && data.can.create ? <Button variant="outline" size="sm" onClick={() => setForm(true)}><Plus /> {data.can.give ? 'Assign task' : 'New task'}</Button> : undefined} />)
           : <ul className="divide-y divide-gray-100">{rows.map(r => <Row key={`${r.kind}${r.id}`} r={r} showPerson={!mine} onRate={rate} />)}</ul>}
       </Card>
       {data && <Pagination meta={data.meta} onChange={setPage} />}
-      <TaskForm open={form} onOpenChange={setForm} can={data?.can} onSaved={(made) => { if (made.length === 1) router.push(`/admin/tasks/${made[0].id}`); else { pickView('given'); reload() } }} />
+      <TaskForm open={form && !!data?.can.create} onOpenChange={setForm} can={data?.can} onSaved={(made) => { if (made.length === 1) router.push(`/admin/tasks/${made[0].id}`); else { pickView('given'); reload() } }} />
     </div>
   )
 }

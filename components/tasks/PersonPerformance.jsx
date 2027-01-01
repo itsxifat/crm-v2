@@ -94,7 +94,7 @@ export default function PersonPerformance({ id }) {
                   <li key={w.kind + w.id} className="relative flex flex-col gap-2 px-5 py-3.5 transition-colors hover:bg-gray-50/70 md:flex-row md:items-center md:gap-4">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2"><Link href={w.href} className="text-sm font-medium text-gray-900 outline-none after:absolute after:inset-0 focus-visible:underline">{w.title}</Link>{(w.priority === 'HIGH' || w.priority === 'URGENT') && <PriorityBadge priority={w.priority} />}</div>
-                      <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted-foreground">{w.ticket && <LifeBuoy className="size-3.5 text-gray-400" />}<span className="truncate">{w.ticket ? `${w.ticket.number} · ${w.ticket.subject}` : w.project?.name ?? 'No project'}</span></p>
+                      <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted-foreground">{w.ticket && <LifeBuoy className="size-3.5 text-gray-400" />}<span className="truncate">{w.ticket ? `${w.ticket.number} · ${w.ticket.subject}` : w.project?.name ?? 'General task'}</span></p>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] md:shrink-0">
                       <span className="text-muted-foreground md:w-44">{w.open ? <span className="font-medium text-red-600">{w.lateDays === 1 ? '1 day late' : `${w.lateDays} days late`}, not handed in</span> : [`Done ${day(w.at)}`, w.parts.deadline !== null && (w.lateDays ? `${w.lateDays} ${w.lateDays === 1 ? 'day' : 'days'} late` : 'on time')].filter(Boolean).join(', ')}</span>

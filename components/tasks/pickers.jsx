@@ -110,5 +110,5 @@ export function SearchPick({ value, onChange, url, row, placeholder, empty = 'No
   )
 }
 
-export const ProjectPick = (p) => <SearchPick {...p} label="Project" placeholder="No project" empty="No project found" url={(q) => `/api/projects?${new URLSearchParams({ search: q, limit: '30' })}`} row={(r) => ({ id: r.id, name: r.name, sub: r.projectCode })} />
+export const ProjectPick = (p) => <SearchPick {...p} label="Project" placeholder="None, a general task" empty="No project found" url={(q) => `/api/projects?${new URLSearchParams({ search: q, limit: '30' })}`} row={(r) => ({ id: r.id, name: r.name, sub: r.projectCode })} />
 export const CheckerPick = (p) => <SearchPick {...p} label="Who checks it" placeholder="You" empty="Nobody found" url={(q) => `/api/work/people?${new URLSearchParams({ for: 'check', search: q })}`} row={(r) => ({ id: r.userId, name: r.name })} />

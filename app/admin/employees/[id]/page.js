@@ -36,6 +36,7 @@ import {
 import { cn } from '@/lib/utils'
 import { FilteredList } from '@/components/ui/ListFilters'
 import ScoreStat from '@/components/tasks/ScoreStat'
+import TaskForm from '@/components/tasks/TaskForm'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -1125,6 +1126,7 @@ export default function EmployeeProfilePage() {
   const [data,    setData]    = useState(null)
   const [loading, setLoading] = useState(true)
   const [tab,     setTab]     = useState('overview')
+  const [giving,  setGiving]  = useState(false)
 
   const isHR = ['SUPER_ADMIN', 'MANAGER'].includes(session?.user?.role)
   const { can, canAny } = usePermission()
@@ -1153,6 +1155,7 @@ export default function EmployeeProfilePage() {
 
   const emp    = data
   const user   = emp.userId ?? {}
+  const canAssign = can('tasks.create') && can('tasks.assign') && !emp.resigned
   const tasks  = emp.tasks ?? []
   const leaves = emp.leaves ?? []
   const attend = emp.attendance ?? []
@@ -1374,8 +1377,16 @@ export default function EmployeeProfilePage() {
       {/* Tasks Tab */}
       {tab === 'tasks' && (
         <Card className="overflow-hidden">
+          {canAssign && tasks.length > 0 && (
+            <CardHeader className="border-b border-gray-100 pb-4">
+              <CardTitle>Tasks</CardTitle>
+              <CardAction><Button variant="outline" size="sm" onClick={() => setGiving(true)}><Plus /> Assign task</Button></CardAction>
+            </CardHeader>
+          )}
+          {canAssign && <TaskForm open={giving} onOpenChange={setGiving} can={{ give: true }} onSaved={reloadEmployee}
+            people={[{ id, name: user.name, avatar: user.avatar ?? null, me: user.id === session?.user?.id }]} />}
           {tasks.length === 0 ? (
-            <EmptyState title="No tasks yet" />
+            <EmptyState title="No tasks yet" action={canAssign ? <Button variant="outline" size="sm" onClick={() => setGiving(true)}><Plus /> Assign task</Button> : undefined} />
           ) : (
             <FilteredList rows={tasks} text={t => [t.title, t.projectId?.name, t.projectId?.projectCode, t.status]} date={t => t.dueDate} placeholder="Task or project…" dateLabel="Due any day">{shown => (
               <Table>
@@ -1393,7 +1404,7 @@ export default function EmployeeProfilePage() {
                     return (
                       <TableRow key={t.id ?? t._id}>
                         <TableCell className="text-gray-900">{can('tasks.view') ? <Link href={`/admin/tasks/${t.id ?? t._id}`} className="font-medium underline-offset-4 hover:underline">{t.title ?? '—'}</Link> : t.title ?? '—'}</TableCell>
-                        <TableCell className="text-gray-500">{t.projectId?.name ?? '—'}</TableCell>
+                        <TableCell className="text-gray-500">{t.projectId?.name ?? 'General task'}</TableCell>
                         <TableCell><Badge variant={sm.variant}>{sm.label}</Badge></TableCell>
                         <TableCell className="text-gray-500 tabular-nums">{fmtDate(t.dueDate)}</TableCell>
                       </TableRow>

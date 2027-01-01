@@ -14,7 +14,7 @@ import { CheckerPick, PeoplePick, ProjectPick } from './pickers'
 import ShareBox from './ShareBox'
 import { send } from './api'
 
-const blank = (project) => ({ title: '', description: '', steps: [], people: [], day: null, time: '', priority: 'MEDIUM', hours: '', project: project ?? null, share: DEFAULT_SHARE, checker: null, client: false })
+const blank = (project, people) => ({ title: '', description: '', steps: [], people: people ?? [], day: null, time: '', priority: 'MEDIUM', hours: '', project: project ?? null, share: DEFAULT_SHARE, checker: null, client: false })
 const from = (t) => ({
   title: t.title, description: t.description ?? '', steps: t.checklist.map(c => ({ id: c.id, text: c.text })), people: t.person ? [{ id: t.person.employeeId, name: t.person.name, avatar: t.person.avatar, me: t.person.me }] : [],
   day: t.dueParts.day || null, time: t.dueParts.time, priority: t.priority, hours: t.estimatedHours ?? '', project: t.projectId ? { id: t.projectId, name: t.project?.name ?? 'Project' } : null,
@@ -23,9 +23,9 @@ const from = (t) => ({
 
 /**
  * Give a task, or change one (`task` is what GET /api/work/:id returned).
- * `project` fixes the project (the project page). onSaved gets the new tasks or the changed one.
+ * `project` fixes the project (the project page), `people` are picked from the start (an employee's page). onSaved gets the new tasks or the changed one.
  */
-export default function TaskForm({ open, onOpenChange, task = null, project = null, can, onSaved }) {
+export default function TaskForm({ open, onOpenChange, task = null, project = null, people = null, can, onSaved }) {
   const [v, setV]         = useState(blank(project))
   const [files, setFiles] = useState([])
   const [gone, setGone]   = useState([])           // files of the task to take away
@@ -33,7 +33,7 @@ export default function TaskForm({ open, onOpenChange, task = null, project = nu
   const [error, setError] = useState({})
   const set = (k) => (x) => { setV(s => ({ ...s, [k]: x })); setError({}) }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- filled once each time it opens
-  useEffect(() => { if (open) { setV(task ? from(task) : blank(project)); setFiles([]); setGone([]); setError({}) } }, [open])
+  useEffect(() => { if (open) { setV(task ? from(task) : blank(project, people)); setFiles([]); setGone([]); setError({}) } }, [open])
 
   const saving = busy !== null, edit = !!task, give = can?.give
   const self = v.people.length > 0 && v.people.every(p => p.me), toOthers = v.people.some(p => !p.me) || (!v.people.length && give)
@@ -64,7 +64,7 @@ export default function TaskForm({ open, onOpenChange, task = null, project = nu
   const label = busy > 0 && busy < 1 && files.length ? `Uploading ${Math.round(busy * 100)}%` : edit ? 'Save' : v.people.length > 1 ? `Give to ${v.people.length} people` : toOthers && v.people.length ? 'Give task' : 'Create task'
 
   return (
-    <Modal open={open} onOpenChange={(x) => !saving && onOpenChange(x)} size="lg" title={edit ? 'Change the task' : project ? `New task on ${project.name}` : 'New task'}>
+    <Modal open={open} onOpenChange={(x) => !saving && onOpenChange(x)} size="lg" title={edit ? 'Change the task' : project ? `New task on ${project.name}` : give ? 'Assign a task' : 'New task'}>
       <div className="space-y-5" onPaste={(e) => { const f = eventFiles(e); if (f.length) { e.preventDefault(); setFiles(l => addFiles(l, f)) } }}>
         <Field label="What needs doing?" htmlFor="task-title" required error={error.title}><Input id="task-title" autoFocus value={v.title} maxLength={LIMITS.title} invalid={!!error.title} onChange={e => set('title')(e.target.value)} placeholder="Design the home page banner" /></Field>
         <Field label="Details" htmlFor="task-details"><Textarea id="task-details" rows={4} value={v.description} maxLength={LIMITS.description} onChange={e => set('description')(e.target.value)} placeholder="What the result should be, links, sizes, anything they need to know" /></Field>
@@ -95,7 +95,7 @@ export default function TaskForm({ open, onOpenChange, task = null, project = nu
           {toOthers && <Field label="Who checks it?" className="col-span-2"><CheckerPick value={v.checker} onChange={set('checker')} clearable={!edit} /></Field>}
         </div>
 
-        {!edit && !project && <Field label="Project"><ProjectPick value={v.project} onChange={set('project')} /></Field>}
+        {!edit && !project && <Field label="Project (optional)" hint={v.project ? undefined : 'Only if the work belongs to one. You then choose how much of it they see.'}><ProjectPick value={v.project} onChange={set('project')} /></Field>}
         {v.project && toOthers && (
           <Field label={`What do they see of ${edit || project ? 'the project' : v.project.name}?`}><ShareBox projectId={v.project.id} value={v.share} onChange={set('share')} /></Field>
         )}

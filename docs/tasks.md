@@ -1,13 +1,15 @@
 # Tasks and performance
 
-*Projects → Tasks* holds the work of every employee: tasks, and the work given to them on support
-tickets. *Projects → Performance* shows how they do on it.
+*Tasks* in the menu holds the work of every employee: tasks with or without a project, and the work
+given to them on support tickets. *Tasks → Performance* shows how they do on it.
 
 ## How a task goes
 
-1. **Give it.** *New task* in the panel, or on the *Tasks* tab of a project. Pick one employee or
-   several (each gets a task of their own), a deadline with or without a time, the priority, steps and
-   files. The list of employees shows how much each has open, what is late and who is on leave today.
+1. **Give it.** *Tasks → Assign task*, from anywhere in the CRM. A project is optional: without one it
+   is a general task. The same form opens from an employee's page with that person already picked, and
+   from a project's *Tasks* tab with that project filled in. Pick one employee or several (each gets a
+   task of their own), a deadline with or without a time, the priority, steps and files. The list of
+   employees shows how much each has open, what is late and who is on leave today.
 2. **Do it.** The employee accepts or declines with a reason, ticks the steps, asks in the comments and
    adds the time spent.
 3. **Hand it in** with a note, links or files. It can be taken back until it is checked.

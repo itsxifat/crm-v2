@@ -18,7 +18,7 @@ export default function ProjectTasks({ project, reload, form, setForm }) {
   const { can } = usePermission()
   const [made, setMade] = useState(null)
   const tasks = project.tasks ?? [], done = tasks.filter(t => t.status === 'COMPLETED').length, counted = tasks.filter(t => t.status !== 'CANCELLED').length
-  const add = can('tasks.create') && <Button variant="outline" size="sm" onClick={() => setForm(true)}><Plus /> New task</Button>
+  const add = can('tasks.create') && <Button variant="outline" size="sm" onClick={() => setForm(true)}><Plus /> {can('tasks.assign') ? 'Assign task' : 'New task'}</Button>
   return (
     <Card className="overflow-hidden">
       <CardHeader className="border-b border-gray-100 pb-4">

@@ -419,7 +419,7 @@ function TasksList({ tasks }) {
             <Circle className="size-4 shrink-0 text-gray-300" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-gray-900">{t.title}</p>
-              <p className="truncate text-xs text-muted-foreground">{t.projectId?.name ?? 'No project'}</p>
+              <p className="truncate text-xs text-muted-foreground">{t.projectId?.name ?? 'General task'}</p>
             </div>
             <div className="flex shrink-0 items-center gap-3">
               <div className="flex items-center gap-1.5">
