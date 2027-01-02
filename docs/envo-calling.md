@@ -23,7 +23,7 @@ desktop notification and the tab title). Closing the phone's tab hands the phone
 takes the person off the phone: calls then ring their other devices on the extension, or go where Envo sends them.
 
 **What the panel shows follows permissions**, as the client and lead pages do: clients need *View Customers*, money
-also *View Invoices*, leads *View Leads* (an employee only sees leads assigned to them), and phones and emails are
+also *View Invoices*, leads *View Leads* (an employee only sees leads assigned to them, unless they also have *Assign Leads*), and phones and emails are
 masked without *View Email & Phone*. A masked number is still dialled; the browser has it, it is only not shown. Every
 call placed from a call button is in the activity log (action `CALL`).
 
@@ -74,7 +74,7 @@ recordings* (`calls.recordings.listen`); Super Admin and the Manager default hav
 | | |
 |---|---|
 | Call logs | *My calls*: the calls you made or took in the CRM (with their recordings). The menu entry shows for anyone with an extension. |
-| A client's or lead's calls | To whoever can see the client or lead (an employee only their own leads). |
+| A client's or lead's calls | To whoever can see the client or lead (an employee only their own leads, unless they also have *Assign Leads*). |
 | Recordings | Shown on every call that has one; playing one needs the permission, or being the one who took the call. Every listen is in the activity log. |
 | Numbers | Masked without *View Email & Phone*, as everywhere. |
 

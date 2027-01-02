@@ -6,6 +6,7 @@ import connectDB from '@/lib/mongodb'
 import { Project } from '@/models'
 import { requirePerm } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
+import { canAccessProject } from '@/lib/projectAccess'
 import { allowedStatusTransitions } from '@/lib/projectStatus'
 import { syncSoon } from '@/lib/encloud/sync'
 
@@ -21,6 +22,8 @@ export async function PATCH(request, { params }) {
     const { status, note } = await request.json()
     const project = await Project.findById(params.id)
     if (!project) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if (!(await canAccessProject(session, project)))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     // Transitions are limited to the project's own lifecycle (FIXED vs MONTHLY).
     // RENEWED is never set here — renewal goes through POST /:id/renew.

@@ -27,10 +27,12 @@ export async function GET(request) {
 
     const adminRoles = ['SUPER_ADMIN', 'MANAGER']
     const isAdmin    = adminRoles.includes(session.user.role)
+    // The people list of the Activity logs page, for whoever may open that page.
+    const isLogViewer = !isAdmin && canDo(session, 'system.logs.view')
     // Assignee lookup for staff who can create/assign tasks: id + name only,
     // limited to assignable roles.
-    const isLookup   = !isAdmin && (canDo(session, 'tasks.assign') || canDo(session, 'tasks.create'))
-    if (!isAdmin && !isLookup) {
+    const isLookup   = !isAdmin && !isLogViewer && (canDo(session, 'tasks.assign') || canDo(session, 'tasks.create'))
+    if (!isAdmin && !isLogViewer && !isLookup) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
@@ -60,7 +62,7 @@ export async function GET(request) {
     if (range && !isLookup) filter.lastLogin = range
     if (search) {
       // Searching hidden contact fields would let callers rebuild masked values.
-      filter.$or = canSeeContact && isAdmin
+      filter.$or = canSeeContact && !isLookup
         ? [{ name: ciContains(search) }, { email: ciContains(search) }, { phone: ciContains(search) }]
         : [{ name: ciContains(search) }]
     }
@@ -72,6 +74,8 @@ export async function GET(request) {
         .sort({ createdAt: -1 })
         .select(isLookup
           ? 'name avatar role'
+          : isLogViewer
+          ? 'name email phone avatar role isActive lastLogin createdAt'
           : '-password -loginOtp -loginOtpExpiry -activationToken -activationTokenExpiry -passwordResetToken -passwordResetExpiry'),
       User.countDocuments(filter),
     ])

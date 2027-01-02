@@ -6,15 +6,15 @@ import connectDB from '@/lib/mongodb'
 import { User, Client } from '@/models'
 import { logActivity } from '@/lib/logActivity'
 import { isValidObjectId } from '@/lib/objectId'
+import { requirePerm } from '@/lib/rbac'
 
 // PATCH /api/clients/[id]/status  { isActive: boolean }
 // Deactivate (false) or reactivate (true) a client account. Both are audit-logged.
 export async function PATCH(request, { params }) {
   try {
     const session = await getServerSession(authOptions)
-    if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
-    if (session.user.role !== 'SUPER_ADMIN')
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    const denied  = requirePerm(session, 'sales.customers.delete')
+    if (denied) return denied
 
     if (!isValidObjectId(params.id)) return NextResponse.json({ error: 'Client not found' }, { status: 404 })
     await connectDB()

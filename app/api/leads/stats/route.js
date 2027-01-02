@@ -5,7 +5,7 @@ import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import Lead from '@/models/Lead'
 import Employee from '@/models/Employee'
-import { requirePerm, canDo } from '@/lib/rbac'
+import { requirePerm, canDo, seesOnlyOwn } from '@/lib/rbac'
 import { maskMoney } from '@/lib/pii'
 
 export async function GET() {
@@ -18,7 +18,7 @@ export async function GET() {
 
     // Employees only see stats for leads assigned to them (matches /api/leads)
     const filter = {}
-    if (session.user.role === 'EMPLOYEE') {
+    if (seesOnlyOwn(session, 'leads')) {
       const employee = await Employee.findOne({ userId: session.user.id }).lean()
       // No Employee profile → no assigned leads (null would match every unassigned lead)
       if (!employee) {

@@ -4,9 +4,11 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { ProjectDiscussion } from '@/models'
+import { canDo, seesOnlyOwn } from '@/lib/rbac'
 
 // DELETE /api/projects/:id/discussion/:msgId
-// Own messages: always deletable. SUPER_ADMIN/MANAGER can delete any.
+// Own messages: always deletable. SUPER_ADMIN/MANAGER can delete any, and so can an
+// EMPLOYEE who sees every project and may edit them.
 export async function DELETE(_, { params }) {
   try {
     const session = await getServerSession(authOptions)
@@ -17,7 +19,8 @@ export async function DELETE(_, { params }) {
     if (!msg) return NextResponse.json({ error: 'Message not found' }, { status: 404 })
 
     const isOwner = msg.userId.toString() === session.user.id
-    const isAdmin = ['SUPER_ADMIN', 'MANAGER'].includes(session.user.role)
+    const isAdmin = ['SUPER_ADMIN', 'MANAGER'].includes(session.user.role) ||
+      (session.user.role === 'EMPLOYEE' && !seesOnlyOwn(session, 'projects') && canDo(session, 'projects.update'))
     if (!isOwner && !isAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     await msg.deleteOne()

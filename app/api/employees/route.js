@@ -6,6 +6,7 @@ import connectDB from '@/lib/mongodb'
 import { User, Employee, Task, Leave, CustomRole } from '@/models'
 import { normalizeDeptCode } from '@/models/Employee'
 import { requirePerm, canDo } from '@/lib/rbac'
+import { permissionsOf, grantsNotHeld } from '@/lib/staffPermissions'
 import { isValidObjectId } from '@/lib/objectId'
 import { dhakaDayStart } from '@/lib/dhakaTime'
 import { ciEquals, ciContains } from '@/lib/searchMatch'
@@ -199,6 +200,10 @@ export async function POST(request) {
       }
       if (!canDo(session, 'hr.roles.manage')) {
         return NextResponse.json({ error: 'You do not have permission to assign custom roles' }, { status: 403 })
+      }
+      const notHeld = grantsNotHeld(session, [], await permissionsOf({ role: 'EMPLOYEE', customRoleId }))
+      if (notHeld.length) {
+        return NextResponse.json({ error: `You cannot grant permissions you do not hold: ${notHeld.join(', ')}` }, { status: 403 })
       }
     }
 

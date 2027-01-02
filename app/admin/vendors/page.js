@@ -10,6 +10,7 @@ import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { dhakaDayKey } from '@/lib/dhakaTime'
 import { usePermission } from '@/components/auth/Can'
+import { canDo, hasFullAccess } from '@/lib/rbac'
 import DeepLink, { clearDeepLink } from '@/components/layout/DeepLink'
 import TaxCodeSelect from '@/components/tax/TaxCodeSelect'
 import { BIN_REGEX, TIN_REGEX, normalizeBin } from '@/lib/tax/catalog'
@@ -703,7 +704,7 @@ function VendorDetail({ vendor, onClose, onEdit }) {
   const [editPurchase, setEditPurchase] = useState(null)
   const [deletingId,   setDeletingId]   = useState(null)
 
-  const canDelete = session?.user?.role === 'SUPER_ADMIN' || session?.user?.role === 'MANAGER'
+  const canDelete = canDo(session, 'hr.vendors.manage')
 
   function loadDetail() {
     setLoading(true)
@@ -945,7 +946,7 @@ export default function VendorsPage() {
   const [detail,       setDetail]       = useState(null)
   const [stModal,      setStModal]      = useState(false)
 
-  const canDelete = session?.user?.role === 'SUPER_ADMIN'
+  const canDelete = hasFullAccess(session)
   const limit = 20
 
   function openVendor(id) {

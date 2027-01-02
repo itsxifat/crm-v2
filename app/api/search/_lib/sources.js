@@ -15,7 +15,7 @@ import {
   ProjectExpense, Transaction, Invoice, CombinedInvoice, Quotation, Project, Client, Lead, Task,
   Employee, Freelancer, Vendor, PurchaseBill, Asset, MoneyAccount, User,
 } from '@/models'
-import { canDo, canDoAny } from '@/lib/rbac'
+import { canDo, canDoAny, seesOnlyOwn } from '@/lib/rbac'
 import { formatMoney } from '@/lib/currencies'
 import { getConfig } from '@/lib/getConfig'
 import { financeScope } from '@/lib/finance/scope'
@@ -254,9 +254,11 @@ const projects = {
   can: () => true,
   async load(ctx) {
     const { role } = ctx.session.user
-    // Same rule as GET /api/projects: admins and managers with projects.view see
-    // all; other staff the projects they manage or are on the team of.
-    const all = role === 'SUPER_ADMIN' || (role === 'MANAGER' && canDo(ctx.session, 'projects.view'))
+    // Same rule as GET /api/projects: admins, managers with projects.view and employees
+    // who also hold projects.assign see all; other staff the projects they manage or are
+    // on the team of.
+    const all = role === 'SUPER_ADMIN' || (role === 'MANAGER' && canDo(ctx.session, 'projects.view')) ||
+      (role === 'EMPLOYEE' && !seesOnlyOwn(ctx.session, 'projects'))
     const filter = all ? {} : { $or: [{ projectManagerId: ctx.uid }, { teamMembers: ctx.uid }] }
     const [rows, cfg] = await Promise.all([
       Project.find(filter)
@@ -345,9 +347,9 @@ const leads = {
   type: 'LEAD',
   can: (s) => canDo(s, 'sales.leads.view'),
   async load(ctx) {
-    // Employees see the leads assigned to them (GET /api/leads).
+    // Employees see the leads assigned to them, or all with sales.leads.assign (GET /api/leads).
     let filter = {}
-    if (ctx.session.user.role === 'EMPLOYEE') {
+    if (seesOnlyOwn(ctx.session, 'leads')) {
       const own = await getOwnEmployeeId(ctx.session)
       if (!own) return []
       filter = { assignedToId: own }

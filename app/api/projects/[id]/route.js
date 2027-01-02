@@ -118,6 +118,8 @@ export async function PUT(request, { params }) {
 
     const project = await Project.findById(params.id)
     if (!project) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if (!(await canAccessProject(session, project)))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     // Capture pre-update values to detect what changed
     const prevDeadline     = project.deadline?.toISOString().slice(0, 10) ?? null
@@ -292,13 +294,15 @@ export async function DELETE(request, { params }) {
   try {
     const session = await getServerSession(authOptions)
     if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
-    if (session.user.role !== 'SUPER_ADMIN')
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    const denied = requirePerm(session, 'projects.delete')
+    if (denied) return denied
     if (!isValidObjectId(params.id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     await connectDB()
 
-    const existing = await Project.findById(params.id).select('_id').lean()
+    const existing = await Project.findById(params.id).select('projectManagerId teamMembers').lean()
     if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if (!(await canAccessProject(session, existing)))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     // Refuse to hard-delete a project that carries money or engagements —
     // deleting it would orphan invoices/payments/ledger rows and strand

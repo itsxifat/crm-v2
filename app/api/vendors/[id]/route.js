@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { requirePerm, requireManager, canDoAny } from '@/lib/rbac'
+import { requirePerm, canDoAny, hasFullAccess } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
 import { maskDoc, VENDOR_PII, restoreMaskedValues } from '@/lib/pii'
 import connectDB from '@/lib/mongodb'
@@ -158,14 +158,12 @@ export async function PUT(request, { params }) {
   }
 }
 
-// DELETE /api/vendors/[id]
+// DELETE /api/vendors/[id] — full access only
 export async function DELETE(request, { params }) {
   try {
     const session = await getServerSession(authOptions)
-    const denied = requireManager(session)
-    if (denied) return denied
-
-    if (session.user.role !== 'SUPER_ADMIN') {
+    if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
+    if (!hasFullAccess(session)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo, useRef, useCallback } from 'react'
 import { useSession } from 'next-auth/react'
+import { canDo, seesOnlyOwn } from '@/lib/rbac'
 import { useForm, Controller, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -88,7 +89,7 @@ export default function LeadModal({ open, onClose, lead, onSuccess, prefill = nu
   const refDebounce = useRef(null)
   const refWrapRef  = useRef(null)
   const isEdit = !!lead
-  const canEditConfig = session?.user?.role === 'SUPER_ADMIN'   // /api/config writes are SUPER_ADMIN-only
+  const canEditConfig = canDo(session, 'system.config.update')   // as /api/config requires
 
   const { register, handleSubmit, reset, control, setValue, formState: { errors } } = useForm({
     resolver: zodResolver(schema),
@@ -609,7 +610,7 @@ export default function LeadModal({ open, onClose, lead, onSuccess, prefill = nu
                         {c.authorName} · {new Date(c.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>
-                    {(c.authorId === session?.user?.id || ['SUPER_ADMIN','MANAGER'].includes(session?.user?.role)) && (
+                    {(c.authorId === session?.user?.id || (!seesOnlyOwn(session, 'leads') && canDo(session, 'sales.leads.update'))) && (
                       <button type="button" onClick={() => deleteComment(c.id)} className="mt-0.5 shrink-0 text-gray-400 hover:text-red-600" aria-label="Delete comment">
                         <Trash2 className="size-4" />
                       </button>

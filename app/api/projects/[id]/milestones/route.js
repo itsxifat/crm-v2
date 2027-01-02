@@ -47,6 +47,8 @@ export async function POST(request, { params }) {
 
     if (!(await Project.exists({ _id: params.id })))
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if (!(await canAccessProject(session, params.id)))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     const body   = await request.json()
     const parsed = milestoneSchema.safeParse(body)

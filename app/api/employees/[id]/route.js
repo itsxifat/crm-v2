@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { requirePerm, canDo, ALL_PERMISSIONS } from '@/lib/rbac'
+import { permissionsOf, grantsNotHeld, holdsMoreThan } from '@/lib/staffPermissions'
 import { maskDoc, EMPLOYEE_PII, restoreMaskedValues, stripMaskedValues } from '@/lib/pii'
 import { isValidObjectId } from '@/lib/objectId'
 import connectDB from '@/lib/mongodb'
@@ -136,7 +137,7 @@ export async function PUT(request, { params }) {
     const { name, email, phone, isActive, role, password, hireDate, resign, ...empData } = parsed.data
 
     const isSuperAdmin = session.user.role === 'SUPER_ADMIN'
-    const targetUser   = await User.findById(current.userId).select('role email').lean()
+    const targetUser   = await User.findById(current.userId).select('role email isActive').lean()
     const isSelf       = String(current.userId) === String(session.user.id)
     const roleChanged  = role !== undefined && role !== targetUser?.role
 
@@ -194,6 +195,29 @@ export async function PUT(request, { params }) {
       const removed  = clean(empData.permissionOverrides.removed)
       // A permission can't be both added and removed — an explicit add wins.
       empData.permissionOverrides = { added, removed: removed.filter(p => !added.includes(p)) }
+    }
+
+    // The same limits for everyone but a Super Admin, whatever the target's base role:
+    // an EMPLOYEE can hold as much as a Manager (see lib/staffPermissions.js).
+    const activeChanged = isActive !== undefined && isActive !== (targetUser?.isActive !== false)
+    const loginChanged  = emailChanged || !!password || roleChanged || !!resign || activeChanged
+    const accessChanged = empData.permissionOverrides !== undefined ||
+      (empData.customRoleId !== undefined && String(empData.customRoleId ?? '') !== String(current.customRoleId ?? ''))
+    if (!isSuperAdmin && !isSelf && (loginChanged || accessChanged)) {
+      const person = { role: targetUser?.role, customRoleId: current.customRoleId, permissionOverrides: current.permissionOverrides }
+      const before = await permissionsOf(person)
+      if (holdsMoreThan(session, before)) {
+        return NextResponse.json({ error: 'This person has permissions you do not. Ask a Super Admin to change their login or access' }, { status: 403 })
+      }
+      const after = await permissionsOf({
+        role:                roleChanged ? role : person.role,
+        customRoleId:        empData.customRoleId !== undefined ? empData.customRoleId : person.customRoleId,
+        permissionOverrides: empData.permissionOverrides ?? person.permissionOverrides,
+      })
+      const notHeld = grantsNotHeld(session, before, after)
+      if (notHeld.length) {
+        return NextResponse.json({ error: `You cannot grant permissions you do not hold: ${notHeld.join(', ')}` }, { status: 403 })
+      }
     }
 
     const userUpdate = {}
@@ -377,6 +401,9 @@ export async function DELETE(request, { params }) {
       const target = await User.findById(employee.userId).select('role').lean()
       if (['MANAGER', 'SUPER_ADMIN'].includes(target?.role)) {
         return NextResponse.json({ error: 'Only a Super Admin can deactivate a Manager or Super Admin' }, { status: 403 })
+      }
+      if (holdsMoreThan(session, await permissionsOf({ role: target?.role, customRoleId: employee.customRoleId, permissionOverrides: employee.permissionOverrides }))) {
+        return NextResponse.json({ error: 'This person has permissions you do not. Ask a Super Admin to deactivate them' }, { status: 403 })
       }
     }
 

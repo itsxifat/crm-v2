@@ -162,9 +162,8 @@ export default function ClientDetailPage() {
   const [editOpen,    setEditOpen]    = useState(false)
   const [editTab,     setEditTab]     = useState('basic')
   const [tdsLabel,    setTdsLabel]    = useState(null)
-  // PATCH /api/clients/[id]/status is SUPER_ADMIN-only
-  const { role } = usePermission()
-  const canToggleStatus = role === 'SUPER_ADMIN'
+  const { can } = usePermission()
+  const canToggleStatus = can('sales.customers.delete')
 
   async function load() {
     try {

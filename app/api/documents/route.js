@@ -4,7 +4,8 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { Document, Project, Client, Freelancer, Vendor } from '@/models'
-import { requireStaff, requirePerm } from '@/lib/rbac'
+import { requireStaff, requirePerm, seesOnlyOwn } from '@/lib/rbac'
+import { canAccessProject } from '@/lib/projectAccess'
 import { isValidObjectId } from '@/lib/objectId'
 import { ciContains } from '@/lib/searchMatch'
 
@@ -51,6 +52,9 @@ export async function GET(request) {
       if (!isValidObjectId(projectId)) return NextResponse.json({ error: 'Invalid projectId' }, { status: 400 })
       filter.projectId = projectId
     }
+    // An employee limited to their own projects only sees the files of those.
+    if (seesOnlyOwn(session, 'projects') && !(projectId && await canAccessProject(session, projectId)))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     if (search)    filter.name      = ciContains(search)
 
     const [documents, total] = await Promise.all([

@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { Department, Employee, EmployeeOnboarding } from '@/models'
 import { generateShortCode } from '@/models/Department'
+import { canDoAny } from '@/lib/rbac'
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -25,7 +26,7 @@ export async function POST(request) {
   try {
     const session = await getServerSession(authOptions)
     if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
-    if (!['SUPER_ADMIN', 'MANAGER'].includes(session.user.role))
+    if (session.user.role !== 'MANAGER' && !canDoAny(session, ['hr.employees.update', 'system.config.update']))
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     await connectDB()

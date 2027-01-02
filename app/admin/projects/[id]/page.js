@@ -38,7 +38,7 @@ import { round2 } from '@/lib/tax/catalog'
 import { currencyOptions, BASE_CURRENCY } from '@/lib/currencies'
 import { dhakaDayKey } from '@/lib/dhakaTime'
 import { allowedStatusTransitions, canRenewProject } from '@/lib/projectStatus'
-import { canDo } from '@/lib/rbac'
+import { canDo, canManageEngagements, seesOnlyOwn } from '@/lib/rbac'
 import ProjectFilesCard from '@/components/admin/projects/ProjectFilesCard'
 import TeamMembersField, { teamFromProject } from '@/components/admin/projects/TeamMembersField'
 import { FilteredList } from '@/components/ui/ListFilters'
@@ -1122,8 +1122,10 @@ export default function ProjectDetailPage() {
   )
 
   const TABS           = canViewFinancials ? ALL_TABS : ALL_TABS.filter(t => !FINANCIAL_TABS.has(t))
-  // Mirror the API guards: PUT / status / renew need projects.update; DELETE is SUPER_ADMIN-only.
+  // Mirror the API guards: PUT / status / renew need projects.update; DELETE needs projects.delete.
   const canUpdateProject = canDo(session, 'projects.update')
+  // An employee whose permissions show them every project, not only their own.
+  const seesAllProjects  = session?.user?.role === 'EMPLOYEE' && !seesOnlyOwn(session, 'projects')
   // The team can also be changed by someone who assigns projects without editing them.
   const canManageTeam    = canUpdateProject || canDo(session, 'projects.assign')
   // On the team (PM or member) and allowed to submit expenses ⇒ "Submit my expense" (My expenses).
@@ -1133,7 +1135,7 @@ export default function ProjectDetailPage() {
     (project.teamMembers ?? []).some(m => (m?.id ?? m?._id ?? m) === uid)
   )
   const canSubmitOwnExpense = onTeam && canDo(session, 'finance.expenses.submit')
-  const canDeleteProject = session?.user?.role === 'SUPER_ADMIN' && canDo(session, 'projects.delete')
+  const canDeleteProject = canDo(session, 'projects.delete')
   const paidAmount     = project.paidAmount  ?? 0
   const projectValue   = project.budget      ?? 0   // the net value; no contract/discount split any more
   const dueAmount      = project.dueAmount   ?? Math.max(0, projectValue - paidAmount)
@@ -1735,7 +1737,7 @@ export default function ProjectDetailPage() {
 
       {/* ── FREELANCERS ── */}
       {tab === 'freelancers' && (() => {
-        const isAdmin = ['SUPER_ADMIN', 'MANAGER'].includes(session?.user?.role)
+        const isAdmin = canManageEngagements(session)
         // The API lets admins and the project manager complete / request payment.
         const canManageAssignments = isAdmin ||
           (session?.user?.role === 'EMPLOYEE' && (project.projectManagerId?.id ?? project.projectManagerId) === session?.user?.id)
@@ -1748,10 +1750,7 @@ export default function ProjectDetailPage() {
                 <CardTitle>Freelancers</CardTitle>
                 <CardDescription>{freelancerOnlyAssignments.length} assignment{freelancerOnlyAssignments.length !== 1 ? 's' : ''}</CardDescription>
               </div>
-              {(
-                ['SUPER_ADMIN', 'MANAGER'].includes(session?.user?.role) ||
-                (session?.user?.role === 'EMPLOYEE' && (project.projectManagerId?.id ?? project.projectManagerId) === session.user.id)
-              ) && (
+              {canManageAssignments && (
                 <CardAction>
                   <Button variant="outline" size="sm" onClick={() => setAssignModal(true)}>
                     <Plus /> Assign freelancer
@@ -1970,7 +1969,7 @@ export default function ProjectDetailPage() {
 
       {/* ── AGENCIES ── */}
       {tab === 'agencies' && (() => {
-        const isAdmin = ['SUPER_ADMIN', 'MANAGER'].includes(session?.user?.role)
+        const isAdmin = canManageEngagements(session)
         // The API lets admins and the project manager complete / request payment.
         const canManageAssignments = isAdmin ||
           (session?.user?.role === 'EMPLOYEE' && (project.projectManagerId?.id ?? project.projectManagerId) === session?.user?.id)
@@ -1983,10 +1982,7 @@ export default function ProjectDetailPage() {
                 <CardTitle>Agencies</CardTitle>
                 <CardDescription>{agencyAssignments.length} assignment{agencyAssignments.length !== 1 ? 's' : ''}</CardDescription>
               </div>
-              {(
-                ['SUPER_ADMIN', 'MANAGER'].includes(session?.user?.role) ||
-                (session?.user?.role === 'EMPLOYEE' && (project.projectManagerId?.id ?? project.projectManagerId) === session.user.id)
-              ) && (
+              {canManageAssignments && (
                 <CardAction>
                   <Button variant="outline" size="sm" onClick={() => setAssignAgencyModal(true)}>
                     <Plus /> Assign agency
@@ -2193,6 +2189,7 @@ export default function ProjectDetailPage() {
       {tab === 'brief' && (() => {
         const canEditBrief = session && (
           ['SUPER_ADMIN', 'MANAGER'].includes(session.user.role) ||
+          (seesAllProjects && canUpdateProject) ||
           (project.projectManagerId?.id ?? project.projectManagerId) === session.user.id
         )
         const fmtBriefDate = (d) => d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : null
@@ -2273,6 +2270,7 @@ export default function ProjectDetailPage() {
         const uid = session?.user?.id
         const canPost = session && (
           ['SUPER_ADMIN', 'MANAGER'].includes(session.user.role) ||
+          seesAllProjects ||
           (project.projectManagerId?.id ?? project.projectManagerId) === uid ||
           project.teamMembers?.some(m => (m.id ?? m._id ?? m) === uid)
         )
@@ -2298,7 +2296,7 @@ export default function ProjectDetailPage() {
               ) : (
                 messages.map(msg => {
                   const isOwn  = msg.user.id === uid
-                  const canDel = isOwn || ['SUPER_ADMIN', 'MANAGER'].includes(session?.user?.role)
+                  const canDel = isOwn || ['SUPER_ADMIN', 'MANAGER'].includes(session?.user?.role) || (seesAllProjects && canUpdateProject)
 
                   return (
                     <div key={msg.id} className={`group flex gap-3 ${isOwn ? 'flex-row-reverse' : ''}`}>

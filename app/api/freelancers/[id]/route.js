@@ -4,7 +4,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { User, Freelancer, Timesheet, Agreement, Document, SalaryPayout, FreelancerAssignment } from '@/models'
-import { canDo, canDoAny, requirePerm, requireStaff } from '@/lib/rbac'
+import { canDo, canDoAny, requirePerm, requireStaff, hasFullAccess } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
 import { maskDoc, FREELANCER_PII, restoreMaskedValues } from '@/lib/pii'
 import { computeFreelancerFinance } from '@/lib/freelancerBalance'
@@ -267,13 +267,13 @@ export async function PATCH(request, { params }) {
   }
 }
 
-// DELETE /api/freelancers/[id]
+// DELETE /api/freelancers/[id] — full access only
 export async function DELETE(request, { params }) {
   try {
     const session = await getServerSession(authOptions)
     if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
 
-    if (session.user.role !== 'SUPER_ADMIN') {
+    if (!hasFullAccess(session)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 

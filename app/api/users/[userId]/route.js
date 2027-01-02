@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { User } from '@/models'
 import { maskDoc, USER_PII } from '@/lib/pii'
+import { canDo } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
 
 // GET /api/users/:userId
@@ -13,8 +14,9 @@ export async function GET(request, { params }) {
     const session = await getServerSession(authOptions)
     if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
 
+    // Managers, and whoever may open the Activity logs page (it shows this person).
     const allowed = ['SUPER_ADMIN', 'MANAGER']
-    if (!allowed.includes(session.user.role)) {
+    if (!allowed.includes(session.user.role) && !canDo(session, 'system.logs.view')) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 

@@ -6,10 +6,13 @@ import connectDB from '@/lib/mongodb'
 import { Project } from '@/models'
 import { isValidObjectId } from '@/lib/objectId'
 import { canAccessProject } from '@/lib/projectAccess'
+import { canDo, seesOnlyOwn } from '@/lib/rbac'
 
-// Who can edit the brief: SUPER_ADMIN, MANAGER, or the project's own projectManager
+// Who can edit the brief: SUPER_ADMIN, MANAGER, the project's own projectManager, or an
+// EMPLOYEE who sees every project and may edit projects
 async function canEdit(session, projectId) {
   if (['SUPER_ADMIN', 'MANAGER'].includes(session.user.role)) return true
+  if (session.user.role === 'EMPLOYEE' && !seesOnlyOwn(session, 'projects') && canDo(session, 'projects.update')) return true
   const project = await Project.findById(projectId).select('projectManagerId').lean()
   return project?.projectManagerId?.toString() === session.user.id
 }

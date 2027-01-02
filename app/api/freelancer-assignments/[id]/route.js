@@ -5,6 +5,7 @@ import connectDB from '@/lib/mongodb'
 import { FreelancerAssignment, Freelancer, Project, ProjectExpense } from '@/models'
 import { isValidObjectId } from '@/lib/objectId'
 import { COMPANY_UNIT, ventureUnit } from '@/lib/units'
+import { canManageEngagements } from '@/lib/rbac'
 
 // Display-only freelancer fields for populated responses — never bank, KYC,
 // salary or invite-token data.
@@ -47,7 +48,7 @@ export async function PATCH(req, { params }) {
     const assignment = await FreelancerAssignment.findById(id)
     if (!assignment) return Response.json({ error: 'Assignment not found' }, { status: 404 })
 
-    const isAdmin    = ['SUPER_ADMIN', 'MANAGER'].includes(session.user.role)
+    const isAdmin    = canManageEngagements(session)
     const isFreelancer = session.user.role === 'FREELANCER'
 
     // PM-of-record (project manager) may complete/request payment for their own project.
@@ -253,7 +254,7 @@ export async function DELETE(req, { params }) {
   try {
     const session = await getServerSession(authOptions)
     if (!session) return Response.json({ error: 'Unauthorized' }, { status: 401 })
-    if (!['SUPER_ADMIN', 'MANAGER'].includes(session.user.role)) {
+    if (!canManageEngagements(session)) {
       return Response.json({ error: 'Forbidden' }, { status: 403 })
     }
 

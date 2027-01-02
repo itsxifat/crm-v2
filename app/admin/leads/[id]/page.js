@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
+import { canDo, seesOnlyOwn } from '@/lib/rbac'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import {
@@ -178,7 +179,7 @@ export default function LeadDetailPage() {
     }
   }
 
-  const isAdmin = ['SUPER_ADMIN', 'MANAGER'].includes(session?.user?.role)
+  const isAdmin = !seesOnlyOwn(session, 'leads') && canDo(session, 'sales.leads.update')
 
   if (loading) {
     return (
@@ -231,7 +232,7 @@ export default function LeadDetailPage() {
         }
         actions={
           <>
-            {isAdmin && (
+            {canDo(session, 'sales.leads.delete') && (
               <Button variant="outline" onClick={handleDelete} className="text-red-600 hover:text-red-700">
                 <Trash2 /> Delete
               </Button>

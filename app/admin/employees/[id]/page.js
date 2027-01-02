@@ -11,7 +11,6 @@ import {
 import {
   Printer, Undo2, TriangleAlert, RefreshCw, CircleCheckBig, Flag,
 } from 'lucide-react'
-import { useSession } from 'next-auth/react'
 import toast from 'react-hot-toast'
 import Avatar from '@/components/ui/Avatar'
 import TkAmt from '@/components/ui/TkAmt'
@@ -1122,14 +1121,14 @@ function ProfileReviewCard({ emp, empId, onUpdated }) {
 export default function EmployeeProfilePage() {
   const { id } = useParams()
   const router  = useRouter()
-  const { data: session } = useSession()
   const [data,    setData]    = useState(null)
   const [loading, setLoading] = useState(true)
   const [tab,     setTab]     = useState('overview')
   const [giving,  setGiving]  = useState(false)
 
-  const isHR = ['SUPER_ADMIN', 'MANAGER'].includes(session?.user?.role)
   const { can, canAny } = usePermission()
+  // POST /api/admin/employees/[id]/approve needs hr.employees.update.
+  const canReview = can('hr.employees.update')
   // Salary figures are visible to whoever works with salaries (same rule as the API).
   const canSalary = canAny(['hr.salary.revise', 'hr.salary.approve', 'pii.financial.view', 'finance.salary.pay'])
 
@@ -1286,7 +1285,7 @@ export default function EmployeeProfilePage() {
           {/* Right: sidebar */}
           <div className="space-y-6">
             {/* HR Profile Review card */}
-            {isHR && <ProfileReviewCard emp={emp} empId={id} onUpdated={setData} />}
+            {canReview && <ProfileReviewCard emp={emp} empId={id} onUpdated={setData} />}
 
             <Card className="p-5">
               <CardTitle className="mb-4">Access &amp; role</CardTitle>

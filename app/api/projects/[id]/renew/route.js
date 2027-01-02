@@ -7,6 +7,7 @@ import { Project, ProjectRenewal } from '@/models'
 import { calcPeriodEnd } from '@/lib/ventures'
 import { requirePerm } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
+import { canAccessProject } from '@/lib/projectAccess'
 
 // POST /api/projects/[id]/renew
 // Marks current MONTHLY project RENEWED + creates a new project for the next period
@@ -18,6 +19,11 @@ export async function POST(request, { params }) {
     if (!isValidObjectId(params.id)) return NextResponse.json({ error: 'Project not found' }, { status: 404 })
 
     await connectDB()
+
+    const current = await Project.findById(params.id).select('projectManagerId teamMembers').lean()
+    if (!current) return NextResponse.json({ error: 'Project not found' }, { status: 404 })
+    if (!(await canAccessProject(session, current)))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     // Atomically claim the project: only one request can flip it to RENEWED, so a
     // double-click / concurrent renew cannot clone the next period twice.

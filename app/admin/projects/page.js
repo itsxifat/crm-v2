@@ -182,9 +182,8 @@ function StatusDropdown({ project, onUpdated }) {
 
 function RowMenu({ project, onDeleted }) {
   const router = useRouter()
-  const { can, role } = usePermission()
-  // DELETE /api/projects/:id is SUPER_ADMIN-only.
-  const canDelete = role === 'SUPER_ADMIN' && can('projects.delete')
+  const { can } = usePermission()
+  const canDelete = can('projects.delete')
 
   async function handleDelete() {
     if (!confirm(`Delete "${project.name}"? This can't be undone.`)) return

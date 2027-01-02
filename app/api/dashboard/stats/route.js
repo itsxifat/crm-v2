@@ -8,7 +8,7 @@ import {
   Lead, Project, Client, Task, Invoice, FreelancerAssignment, SalaryPayout,
   Transaction, Employee, Attendance, Leave, User,
 } from '@/models'
-import { requireStaff, canDo } from '@/lib/rbac'
+import { requireStaff, canDo, seesOnlyOwn } from '@/lib/rbac'
 import { maskList, maskMoney, LEAD_PII } from '@/lib/pii'
 import { dhakaParts, dhakaDate, dhakaMonthStart, dhakaDayStart } from '@/lib/dhakaTime'
 import { plFilter } from '@/lib/finance/ledger'
@@ -94,15 +94,20 @@ export async function GET(request) {
       return NextResponse.json({ data: { dailyData } })
     }
 
-    // ── Scoping: employees only see their own leads / projects / tasks ────────
-    const isEmployee   = session.user.role === 'EMPLOYEE'
+    // ── Scoping: employees only see their own leads / projects / tasks, unless their
+    // permissions show them everyone's (same rule as the lists themselves) ────────
+    const ownLeads     = seesOnlyOwn(session, 'leads')
+    const ownTasks     = seesOnlyOwn(session, 'tasks')
     const leadFilter   = {}
     const taskFilter   = {}
     const projectScope = {}
-    if (isEmployee) {
+    if (ownLeads || ownTasks) {
       const employee = await Employee.findOne({ userId: session.user.id }).select('_id').lean()
-      leadFilter.assignedToId       = employee?._id ?? null
-      Object.assign(taskFilter, employee ? { assignedEmployeeId: employee._id, assignmentStatus: { $ne: 'DECLINED' } } : { _id: null })
+      // No Employee profile → nothing (null would count every unassigned record).
+      if (ownLeads) Object.assign(leadFilter, employee ? { assignedToId: employee._id } : { _id: null })
+      if (ownTasks) Object.assign(taskFilter, employee ? { assignedEmployeeId: employee._id, assignmentStatus: { $ne: 'DECLINED' } } : { _id: null })
+    }
+    if (seesOnlyOwn(session, 'projects')) {
       // aggregate() doesn't cast, so use a real ObjectId (never null — that would
       // match every project without a manager)
       if (mongoose.Types.ObjectId.isValid(session.user.id)) {

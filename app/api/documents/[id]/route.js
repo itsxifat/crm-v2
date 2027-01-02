@@ -4,7 +4,8 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { Document } from '@/models'
-import { requireStaff } from '@/lib/rbac'
+import { canDo, requireStaff, seesOnlyOwn } from '@/lib/rbac'
+import { canAccessProject } from '@/lib/projectAccess'
 import { isValidObjectId } from '@/lib/objectId'
 
 // GET /api/documents/[id] — admin document library (staff-only). External
@@ -28,6 +29,9 @@ export async function GET(request, { params }) {
       .populate({ path: 'vendorId', select: 'id company' })
 
     if (!doc) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    // An employee limited to their own projects only sees the files of those.
+    if (seesOnlyOwn(session, 'projects') && !(await canAccessProject(session, doc.projectId?._id)))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     return NextResponse.json({ data: doc })
   } catch (err) {
     console.error('[GET /api/documents/[id]]', err)
@@ -41,8 +45,10 @@ export async function DELETE(request, { params }) {
     const session = await getServerSession(authOptions)
     if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
 
-    const allowedRoles = ['SUPER_ADMIN', 'MANAGER']
-    if (!allowedRoles.includes(session.user.role)) {
+    // Managers by role; an employee who sees every project and may edit them.
+    const allowed = ['SUPER_ADMIN', 'MANAGER'].includes(session.user.role) ||
+      (session.user.role === 'EMPLOYEE' && !seesOnlyOwn(session, 'projects') && canDo(session, 'projects.update'))
+    if (!allowed) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 

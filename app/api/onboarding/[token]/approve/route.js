@@ -7,6 +7,7 @@ import { EmployeeOnboarding, Employee } from '@/models'
 import { generateEmployeeId } from '@/models/Employee'
 import { requirePerm, canDo } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
+import { permissionsOf, grantsNotHeld } from '@/lib/staffPermissions'
 
 // POST /api/onboarding/[token]/approve — HR saves employment details on the existing employee
 export async function POST(request, { params }) {
@@ -35,19 +36,25 @@ export async function POST(request, { params }) {
     if (hireDate && isNaN(new Date(hireDate).getTime()))
       return NextResponse.json({ error: 'Invalid hire date' }, { status: 422 })
 
-    // A custom role replaces the whole permission set — that is role management.
-    if (customRoleId) {
-      if (!isValidObjectId(customRoleId))
-        return NextResponse.json({ error: 'Invalid custom role' }, { status: 400 })
-      if (!canDo(session, 'hr.roles.manage'))
-        return NextResponse.json({ error: 'You do not have permission to assign custom roles' }, { status: 403 })
-    }
+    if (customRoleId && !isValidObjectId(customRoleId))
+      return NextResponse.json({ error: 'Invalid custom role' }, { status: 400 })
 
     // Auto-generate employeeId if department + hireDate + phone are now available
     const employee = await Employee.findById(record.employeeId)
     if (!employee) return NextResponse.json({ error: 'Employee record not found' }, { status: 404 })
     if (String(employee.userId) === String(session.user.id))
       return NextResponse.json({ error: 'You cannot set your own employment details' }, { status: 403 })
+
+    // A custom role replaces the whole permission set — that is role management, and
+    // nobody can give out more than they hold.
+    if (customRoleId !== undefined && String(customRoleId || '') !== String(employee.customRoleId ?? '')) {
+      if (!canDo(session, 'hr.roles.manage'))
+        return NextResponse.json({ error: 'You do not have permission to assign custom roles' }, { status: 403 })
+      const person  = { role: 'EMPLOYEE', customRoleId: employee.customRoleId, permissionOverrides: employee.permissionOverrides }
+      const notHeld = grantsNotHeld(session, await permissionsOf(person), await permissionsOf({ ...person, customRoleId: customRoleId || null }))
+      if (notHeld.length)
+        return NextResponse.json({ error: `You cannot grant permissions you do not hold: ${notHeld.join(', ')}` }, { status: 403 })
+    }
 
     let newEmployeeId = employee.employeeId
     if (!newEmployeeId && department) {

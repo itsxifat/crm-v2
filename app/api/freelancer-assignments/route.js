@@ -4,7 +4,8 @@ import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { FreelancerAssignment, Freelancer, Project, User } from '@/models'
 import { createNotification } from '@/lib/createNotification'
-import { requireStaff, canDo } from '@/lib/rbac'
+import { requireStaff, canDo, canManageEngagements, seesOnlyOwn } from '@/lib/rbac'
+import { canAccessProject } from '@/lib/projectAccess'
 import { maskMoney, maskEmail } from '@/lib/pii'
 import { BASE_CURRENCY } from '@/lib/currencies'
 
@@ -36,6 +37,10 @@ export async function GET(req) {
     } else {
       const denied = requireStaff(session)
       if (denied) return denied
+      // An employee limited to their own projects only sees who works on those.
+      if (seesOnlyOwn(session, 'projects') && !canDo(session, 'hr.freelancers.manage') &&
+          !(projectId && await canAccessProject(session, projectId)))
+        return Response.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     const assignments = await FreelancerAssignment.find(filter)
@@ -85,8 +90,9 @@ export async function POST(req) {
     const body = await req.json()
     const { projectId, freelancerId, paymentAmount, paymentNotes, currency, amountBDT } = body
 
-    // SUPER_ADMIN and MANAGER can always assign; EMPLOYEE only if they are the project manager
-    if (!['SUPER_ADMIN', 'MANAGER'].includes(session.user.role)) {
+    // Whoever manages engagements can assign on any project; any other EMPLOYEE only
+    // on a project they are the manager of.
+    if (!canManageEngagements(session)) {
       if (session.user.role !== 'EMPLOYEE') return Response.json({ error: 'Forbidden' }, { status: 403 })
       const project = await Project.findById(projectId).lean()
       if (!project) return Response.json({ error: 'Project not found' }, { status: 404 })

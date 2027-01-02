@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import mongoose from 'mongoose'
-import { requirePerm, canDo } from '@/lib/rbac'
+import { requirePerm, canDo, seesOnlyOwn } from '@/lib/rbac'
 import connectDB from '@/lib/mongodb'
 import Lead from '@/models/Lead'
 import { findAccessibleLead } from '@/lib/leadAccess'
@@ -65,9 +65,9 @@ export async function DELETE(request, { params }) {
     const comment = (Array.isArray(lead.comments) ? lead.comments : []).find(matches)
     if (!comment) return NextResponse.json({ error: 'Comment not found' }, { status: 404 })
 
-    // Only the author or someone who can edit leads (outside EMPLOYEE) can delete
+    // Only the author, or someone who sees every lead and can edit them, can delete
     const isOwner = String(comment.authorId ?? '') === session.user.id
-    const isAdmin = ['SUPER_ADMIN', 'MANAGER'].includes(session.user.role) && canDo(session, 'sales.leads.update')
+    const isAdmin = !seesOnlyOwn(session, 'leads') && canDo(session, 'sales.leads.update')
     if (!isOwner && !isAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     const pullBy = comment.id != null ? { id: comment.id } : { _id: comment._id }

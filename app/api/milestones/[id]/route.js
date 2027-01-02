@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { requirePerm } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
+import { canAccessProject } from '@/lib/projectAccess'
 import connectDB from '@/lib/mongodb'
 import { Milestone } from '@/models'
 import { z } from 'zod'
@@ -32,8 +33,10 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: 'Validation failed', details: parsed.error.flatten() }, { status: 422 })
     }
 
-    const existing = await Milestone.findById(params.id).select('completed completedAt').lean()
+    const existing = await Milestone.findById(params.id).select('projectId completed completedAt').lean()
     if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if (!(await canAccessProject(session, existing.projectId)))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     const data = { ...parsed.data }
     if (data.dueDate) data.dueDate = new Date(data.dueDate)
@@ -59,6 +62,10 @@ export async function DELETE(request, { params }) {
     if (!isValidObjectId(params.id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
     await connectDB()
+    const existing = await Milestone.findById(params.id).select('projectId').lean()
+    if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if (!(await canAccessProject(session, existing.projectId)))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     await Milestone.findByIdAndDelete(params.id)
     return NextResponse.json({ success: true })
   } catch (err) {
@@ -79,6 +86,8 @@ export async function PATCH(request, { params }) {
 
     const milestone = await Milestone.findById(params.id)
     if (!milestone) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if (!(await canAccessProject(session, milestone.projectId)))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     const updated = await Milestone.findByIdAndUpdate(
       params.id,

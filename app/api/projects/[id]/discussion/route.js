@@ -7,10 +7,13 @@ import { discussionPosted } from '@/lib/mobile/events'
 import { Project, ProjectDiscussion } from '@/models'
 import { isValidObjectId } from '@/lib/objectId'
 import { canAccessProject } from '@/lib/projectAccess'
+import { seesOnlyOwn } from '@/lib/rbac'
 
-// Check if user is a member of the project (team member, PM, or admin/manager)
+// Check if user is a member of the project (team member, PM, admin/manager, or an
+// EMPLOYEE who sees every project)
 async function isMember(session, projectId) {
   if (['SUPER_ADMIN', 'MANAGER'].includes(session.user.role)) return true
+  if (session.user.role === 'EMPLOYEE' && !seesOnlyOwn(session, 'projects')) return true
   const project = await Project.findById(projectId).select('projectManagerId teamMembers').lean()
   if (!project) return false
   const uid = session.user.id

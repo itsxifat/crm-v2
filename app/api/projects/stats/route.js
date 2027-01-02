@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import mongoose from 'mongoose'
-import { requireStaff, requirePerm } from '@/lib/rbac'
+import { requireStaff, requirePerm, seesOnlyOwn } from '@/lib/rbac'
 import connectDB from '@/lib/mongodb'
 import { Project } from '@/models'
 
@@ -17,7 +17,7 @@ export async function GET() {
     // Employees only count the projects they can see in /api/projects
     // (aggregate() doesn't cast, so use a real ObjectId).
     const scope = {}
-    if (session.user.role === 'EMPLOYEE') {
+    if (seesOnlyOwn(session, 'projects')) {
       if (mongoose.Types.ObjectId.isValid(session.user.id)) {
         const uid = new mongoose.Types.ObjectId(session.user.id)
         scope.$or = [{ projectManagerId: uid }, { teamMembers: uid }]

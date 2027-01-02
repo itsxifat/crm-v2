@@ -39,9 +39,8 @@ const KYC_LABEL   = { NOT_SUBMITTED: 'No KYC', PENDING: 'Pending', VERIFIED: 'Ve
 
 function RowMenu({ client, onEdit, onDeactivate, onReactivate }) {
   const isActive = client.isActive !== false && client.userId?.isActive !== false
-  // PATCH /api/clients/[id]/status is SUPER_ADMIN-only
-  const { role } = usePermission()
-  const canToggleStatus = role === 'SUPER_ADMIN'
+  const { can } = usePermission()
+  const canToggleStatus = can('sales.customers.delete')
 
   return (
     <ActionMenu

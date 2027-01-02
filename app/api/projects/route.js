@@ -5,7 +5,7 @@ import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { Project, Vendor, ProjectVendor, Client, User } from '@/models'
 import { resolveActiveClient } from '@/lib/clientAccess'
-import { canDo, requirePerm } from '@/lib/rbac'
+import { canDo, requirePerm, seesOnlyOwn } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
 import { canViewProjectFinancials } from '@/lib/projectAccess'
 import { calcPeriodEnd, STATUS_META } from '@/lib/ventures'
@@ -153,14 +153,14 @@ export async function GET(request) {
       const links  = vendor ? await ProjectVendor.find({ vendorId: vendor._id }).select('projectId').lean() : []
       filter._id = { $in: links.map(l => l.projectId) }
     } else if (
-      role === 'EMPLOYEE' || role === 'FREELANCER' ||
+      seesOnlyOwn(session, 'projects') || role === 'FREELANCER' ||
       (role === 'MANAGER' && !canDo(session, 'projects.view'))
     ) {
       filter.$or = [
         { projectManagerId: session.user.id },
         { teamMembers: session.user.id },
       ]
-    } else if (role !== 'SUPER_ADMIN' && role !== 'MANAGER') {
+    } else if (!['SUPER_ADMIN', 'MANAGER', 'EMPLOYEE'].includes(role)) {
       filter._id = { $in: [] }
     }
     // mine=true: only the projects the caller manages or is a team member of (My Expenses).

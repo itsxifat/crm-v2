@@ -7,10 +7,12 @@ import { CustomRole, Employee, EmployeeOnboarding } from '@/models'
 import { canDo } from '@/lib/rbac'
 import { ALL_PERMISSIONS } from '@/lib/rbac'
 import { isValidObjectId } from '@/lib/objectId'
+import { holdsMoreThan } from '@/lib/staffPermissions'
 
 // Delegated role managers (non-SUPER_ADMIN) may not edit the role they hold
-// themselves, and may not add permissions they do not hold. Returns a 403
-// NextResponse, or null to proceed.
+// themselves, may not add permissions they do not hold, and may not change what a
+// role allows when it allows more than they hold (everyone holding it would lose
+// access). Returns a 403 NextResponse, or null to proceed.
 async function checkEscalation(session, role, nextPermissions) {
   if (session.user.role === 'SUPER_ADMIN') return null
   const me = await Employee.findOne({ userId: session.user.id }).select('customRoleId').lean()
@@ -18,6 +20,11 @@ async function checkEscalation(session, role, nextPermissions) {
     return NextResponse.json({ error: 'You cannot edit the role assigned to you' }, { status: 403 })
   }
   const current = new Set(Array.isArray(role.permissions) ? role.permissions : [])
+  const next    = new Set(nextPermissions)
+  const changed = current.size !== next.size || [...next].some(p => !current.has(p))
+  if (changed && holdsMoreThan(session, [...current])) {
+    return NextResponse.json({ error: 'This role has permissions you do not. Ask a Super Admin to change it' }, { status: 403 })
+  }
   const notHeld = nextPermissions.filter(p => !current.has(p) && !canDo(session, p))
   if (notHeld.length) {
     return NextResponse.json({ error: `You cannot grant permissions you do not hold: ${notHeld.join(', ')}` }, { status: 403 })
@@ -46,7 +53,7 @@ export async function PUT(request, { params }) {
     const validPerms = permissions !== undefined
       ? (Array.isArray(permissions) ? permissions.filter(p => ALL_PERMISSIONS.includes(p)) : [])
       : undefined
-    const denied = await checkEscalation(session, existing, validPerms ?? [])
+    const denied = await checkEscalation(session, existing, validPerms ?? existing.permissions ?? [])
     if (denied) return denied
 
     const update = {

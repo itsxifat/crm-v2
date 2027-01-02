@@ -5,7 +5,7 @@ import { authOptions } from '@/lib/auth'
 import connectDB from '@/lib/mongodb'
 import { leadAssigned } from '@/lib/mobile/events'
 import { Lead } from '@/models'
-import { requirePerm, canDo } from '@/lib/rbac'
+import { requirePerm, canDo, seesOnlyOwn } from '@/lib/rbac'
 import { maskList, maskDoc, LEAD_PII } from '@/lib/pii'
 import { searchEncrypted } from '@/lib/searchMatch'
 import { logActivity } from '@/lib/logActivity'
@@ -75,8 +75,9 @@ export async function GET(request) {
       if (dateTo && isDay(dateTo))     filter.createdAt.$lte = new Date(`${dateTo}T23:59:59.999+06:00`)
     }
 
-    // Employees only see leads assigned to them (none if they have no Employee profile)
-    if (session.user.role === 'EMPLOYEE') {
+    // Employees only see leads assigned to them (none if they have no Employee profile),
+    // unless they also hold sales.leads.assign
+    if (seesOnlyOwn(session, 'leads')) {
       const employeeId = await getOwnEmployeeId(session)
       if (!employeeId) {
         return NextResponse.json({ data: [], meta: { page, limit, total: 0, pages: 0 } })
@@ -149,7 +150,7 @@ export async function POST(request) {
       if (!isSelf && !canDo(session, 'sales.leads.assign')) {
         return NextResponse.json({ error: 'You do not have permission to assign leads' }, { status: 403 })
       }
-    } else if (session.user.role === 'EMPLOYEE' || !canDo(session, 'sales.leads.assign')) {
+    } else if (seesOnlyOwn(session, 'leads') || !canDo(session, 'sales.leads.assign')) {
       data.assignedToId = ownEmployeeId ?? null
     } else {
       data.assignedToId = null
